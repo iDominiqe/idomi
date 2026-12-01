@@ -50,7 +50,17 @@ export async function downloadTrackFile(
 	try {
 		onProgress?.(0);
 		const res = await fetch(track.streamUrl, { mode: 'cors' });
-		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		if (!res.ok) {
+			if (res.status === 404 || res.status === 410 || res.status >= 500) {
+				onProgress?.(null);
+				return {
+					ok: false,
+					method: 'blocked',
+					message: `Stream unavailable on source (HTTP ${res.status}) — try another track.`,
+				};
+			}
+			throw new Error(`HTTP ${res.status}`);
+		}
 
 		const ct = res.headers.get('content-type') || '';
 		const ext = inferExtension(track, ct);

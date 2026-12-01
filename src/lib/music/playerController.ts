@@ -699,7 +699,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 
 	const renderLoadMoreControls = () => {
 		if (!loadMoreWrap || !loadMoreBtn) return;
-		const supportsMore = ['discover', 'browse', 'radio'].includes(activeView);
+		const supportsMore = ['artist', 'home', 'discover', 'browse', 'songs', 'radio'].includes(activeView);
 		loadMoreWrap.hidden = !supportsMore;
 		if (!supportsMore) return;
 		loadMoreBtn.disabled = isLoadingMore || !hasMorePages;
@@ -1391,6 +1391,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 			}
 			allLoadedTracks = [...artistTracks];
 			displayTracks = [...artistTracks];
+			hasMorePages = artistTracks.length >= 6;
 			renderHero();
 			renderTopArtists();
 			renderRecommended();
@@ -1432,6 +1433,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 		} else if (nextView === 'songs') {
 			if (viewHeading) viewHeading.textContent = 'All Loaded Songs';
 			displayTracks = queue.length > 0 ? queue : artistTracks;
+			hasMorePages = displayTracks.length >= 6;
 			renderTrackRows();
 		} else if (nextView === 'mymusic') {
 			if (viewHeading) viewHeading.textContent = 'My Music & Local Hi-Res Files';
@@ -1496,6 +1498,27 @@ export function mountSoundbeats(root: HTMLElement): void {
 			renderTrackRows();
 		} else if (activeView === 'browse' && lastQuery) {
 			await runSearch(lastQuery, nextPage);
+		} else if (activeView === 'artist' || activeView === 'home' || activeView === 'songs') {
+			isLoadingMore = true;
+			renderLoadMoreControls();
+			const q = activeArtist?.name || 'The Weeknd';
+			const bundle = await searchAcrossProviders(q, {
+				page: nextPage,
+				qualityPref: settings.qualityPref,
+			});
+			isLoadingMore = false;
+			currentPage = nextPage;
+			const existingIds = new Set(allLoadedTracks.map((t) => t.id));
+			const newTracks = bundle.tracks.filter((t) => !existingIds.has(t.id));
+			if (newTracks.length > 0) {
+				artistTracks = [...artistTracks, ...newTracks];
+				allLoadedTracks = [...allLoadedTracks, ...newTracks];
+				displayTracks = [...allLoadedTracks];
+				queue = [...allLoadedTracks];
+			}
+			hasMorePages = bundle.hasMore && newTracks.length > 0;
+			if (updatedLbl) updatedLbl.textContent = `${T.updatedAt} ${formatClock(bundle.updatedAt)}`;
+			renderTrackRows();
 		}
 	};
 

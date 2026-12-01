@@ -351,7 +351,7 @@ const audiusProvider: MusicProvider = {
 
 function mapAudiusTracks(rows: any[]): MusicTrack[] {
 	return (rows || [])
-		.filter((row) => row && row.id && row.title)
+		.filter((row) => row && row.id && row.title && row.is_streamable !== false && !row.is_delete)
 		.map((row) => {
 			const art = row.artwork || {};
 			const coverUrl = forceHttps(art['480x480'] || art['1000x1000'] || art['150x150']) || FALLBACK_ARTWORK;
