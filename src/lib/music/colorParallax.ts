@@ -124,7 +124,7 @@ export async function extractDominantColors(imageUrl: string, seed = ''): Promis
 
 let activeLayerIndex = 0;
 
-export async function applyDynamicBackdrop(root: HTMLElement, coverUrl: string, seed = ''): Promise<void> {
+export async function applyDynamicBackdrop(root: HTMLElement, coverUrl: string, seed = ''): Promise<DominantPalette> {
 	const layerA = root.querySelector('#sb-bg-a') as HTMLElement | null;
 	const layerB = root.querySelector('#sb-bg-b') as HTMLElement | null;
 	const nextLayer = activeLayerIndex === 0 ? layerB : layerA;
@@ -142,9 +142,22 @@ export async function applyDynamicBackdrop(root: HTMLElement, coverUrl: string, 
 	root.style.setProperty('--sb-c1', palette.c1);
 	root.style.setProperty('--sb-c2', palette.c2);
 	root.style.setProperty('--sb-c3', palette.c3);
+	return palette;
 }
 
-export function initParallaxEngine(root: HTMLElement, isEnabled: () => boolean): () => void {
+export function setBackgroundBeatLevel(root: HTMLElement, level: number, bgAnimEnabled: boolean): void {
+	if (!bgAnimEnabled) {
+		root.style.setProperty('--sb-beat', '0');
+		return;
+	}
+	root.style.setProperty('--sb-beat', Math.max(0, Math.min(1, level)).toFixed(3));
+}
+
+export function initParallaxEngine(
+	root: HTMLElement,
+	isParallaxEnabled: () => boolean,
+	isBgAnimEnabled: () => boolean
+): () => void {
 	const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	let targetX = 0;
 	let targetY = 0;
@@ -152,8 +165,13 @@ export function initParallaxEngine(root: HTMLElement, isEnabled: () => boolean):
 	let curY = 0;
 	let rafId = 0;
 
+	const syncAnimAttr = () => {
+		root.dataset.sbBgAnim = !reduced && isBgAnimEnabled() ? 'on' : 'off';
+	};
+	syncAnimAttr();
+
 	const onMouseMove = (e: MouseEvent) => {
-		if (reduced || !isEnabled()) return;
+		if (reduced || !isParallaxEnabled()) return;
 		const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
 		const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
 		targetX = nx * 18;
@@ -162,7 +180,7 @@ export function initParallaxEngine(root: HTMLElement, isEnabled: () => boolean):
 
 	const scrollEl = root.querySelector('#sb-center-scroll') as HTMLElement | null;
 	const onScroll = () => {
-		if (!scrollEl || reduced || !isEnabled()) {
+		if (!scrollEl || reduced || !isParallaxEnabled()) {
 			root.style.setProperty('--sb-sy', '0px');
 			return;
 		}
@@ -171,7 +189,7 @@ export function initParallaxEngine(root: HTMLElement, isEnabled: () => boolean):
 	};
 
 	const onCardMove = (e: PointerEvent) => {
-		if (reduced || !isEnabled()) return;
+		if (reduced || !isParallaxEnabled()) return;
 		const card = (e.target as Element | null)?.closest('.sb-tilt') as HTMLElement | null;
 		if (!card) return;
 		const rect = card.getBoundingClientRect();
@@ -190,7 +208,8 @@ export function initParallaxEngine(root: HTMLElement, isEnabled: () => boolean):
 	};
 
 	const tick = () => {
-		if (!reduced && isEnabled()) {
+		syncAnimAttr();
+		if (!reduced && isParallaxEnabled()) {
 			curX += (targetX - curX) * 0.08;
 			curY += (targetY - curY) * 0.08;
 			root.style.setProperty('--sb-px', `${curX.toFixed(2)}px`);

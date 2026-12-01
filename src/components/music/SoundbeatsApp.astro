@@ -11,7 +11,9 @@ const prefix = lang === 'ro' ? '/ro' : lang === 'ru' ? '/ru' : '';
 const T = {
 	en: {
 		hubBack: '← Hub',
-		searchPh: 'Search artists, FLAC, 320k...',
+		menuBtn: 'Menu',
+		lyricsDrawerBtn: 'Artists & Lyrics',
+		searchPh: 'Search tracks, FLAC, 320k...',
 		home: 'Home',
 		discover: 'Discover',
 		browse: 'Browse',
@@ -23,6 +25,7 @@ const T = {
 		favourites: 'Favourites',
 		createList: 'Create new list',
 		myMusic: 'My music',
+		queueNav: 'Queue & History',
 		about: 'About',
 		settings: 'Settings',
 		verified: 'Verified Artist',
@@ -30,10 +33,19 @@ const T = {
 		topArtists: 'Top Artists',
 		seeMore: 'See more',
 		profileSub: 'Hi-Res Lossless Engine',
+		refreshList: 'Refresh',
+		loadMore: 'Load more tracks',
+		eqBtn: 'EQ',
+		visBtn: 'Vis',
+		dlBtn: 'Download',
+		eqTitle: '5-Band Equalizer',
+		eqEnable: 'Enabled',
 	},
 	ro: {
 		hubBack: '← Hub',
-		searchPh: 'Caută artiști, FLAC, 320k...',
+		menuBtn: 'Meniu',
+		lyricsDrawerBtn: 'Artiști & Versuri',
+		searchPh: 'Caută piese, FLAC, 320k...',
 		home: 'Acasă',
 		discover: 'Descoperă',
 		browse: 'Explorează',
@@ -45,6 +57,7 @@ const T = {
 		favourites: 'Favorite',
 		createList: 'Creează playlist',
 		myMusic: 'Muzica mea',
+		queueNav: 'Coadă & Istoric',
 		about: 'Despre',
 		settings: 'Setări',
 		verified: 'Artist Verificat',
@@ -52,9 +65,18 @@ const T = {
 		topArtists: 'Artiști de Top',
 		seeMore: 'Mai mult',
 		profileSub: 'Motor Audio Hi-Res',
+		refreshList: 'Actualizează',
+		loadMore: 'Încarcă mai multe piese',
+		eqBtn: 'EQ',
+		visBtn: 'Viz',
+		dlBtn: 'Descarcă',
+		eqTitle: 'Egalizator 5 Benzi',
+		eqEnable: 'Activ',
 	},
 	ru: {
 		hubBack: '← На сайт',
+		menuBtn: 'Меню',
+		lyricsDrawerBtn: 'Артисты и Текст',
 		searchPh: 'Поиск треков, FLAC, 320k...',
 		home: 'Главная',
 		discover: 'Обзор',
@@ -67,6 +89,7 @@ const T = {
 		favourites: 'Избранное',
 		createList: 'Создать список',
 		myMusic: 'Моя музыка',
+		queueNav: 'Очередь и История',
 		about: 'О движке',
 		settings: 'Настройки',
 		verified: 'Подтверждённый артист',
@@ -74,12 +97,19 @@ const T = {
 		topArtists: 'Топ-артисты',
 		seeMore: 'Ещё',
 		profileSub: 'Движок Hi-Res / 320k',
+		refreshList: 'Обновить список',
+		loadMore: 'Загрузить ещё треки',
+		eqBtn: 'EQ',
+		visBtn: 'Визуал',
+		dlBtn: 'Скачать',
+		eqTitle: '5-полосный эквалайзер',
+		eqEnable: 'Вкл',
 	},
 }[lang];
 ---
 
-<div class="sb-page" data-sb-root data-sb-lang={lang} transition:persist="soundbeats-player">
-	<!-- Dynamic Cover-Art Crossfade & Cursor Parallax Stage -->
+<div class="sb-page" data-sb-root data-sb-lang={lang} data-sb-bg-anim="on" transition:persist="soundbeats-player">
+	<!-- Animated Cover-Art Crossfade & Cursor Parallax Stage -->
 	<div class="sb-bg-stage" aria-hidden="true">
 		<div id="sb-bg-a" class="sb-bg-cover is-active"></div>
 		<div id="sb-bg-b" class="sb-bg-cover"></div>
@@ -87,17 +117,24 @@ const T = {
 		<div class="sb-bg-vignette"></div>
 	</div>
 
-	<!-- Primary Hidden Audio Elements (No crossorigin to keep CDN/Icecast redirects seamless) -->
-	<audio id="sb-audio-main" preload="auto"></audio>
+	<!-- Dual Audio Elements: CORS WebAudio Path + Non-CORS Direct Failover Path + Preloader -->
+	<audio id="sb-audio-main" crossorigin="anonymous" preload="auto"></audio>
+	<audio id="sb-audio-direct" preload="auto"></audio>
 	<audio id="sb-audio-preload" preload="auto" aria-hidden="true"></audio>
 	<input id="sb-local-files" type="file" accept="audio/*" multiple hidden />
+	<input id="sb-import-file" type="file" accept=".json,application/json" hidden />
+
+	<div id="sb-drawer-backdrop" class="sb-drawer-backdrop"></div>
 
 	<main class="sb-shell" aria-label="Soundbeats Music Player">
-		<!-- 1. Left Glass Navigation Sidebar -->
-		<aside class="sb-sidebar" aria-label="Music navigation">
+		<!-- 1. Left Navigation Rail / Tablet-Mobile Drawer -->
+		<aside id="sb-sidebar" class="sb-sidebar" aria-label="Music navigation">
 			<div class="sb-brand-row">
 				<h1 class="sb-brand">Soundbeats</h1>
-				<a href={`${prefix}/`} class="sb-hub-back">{T.hubBack}</a>
+				<div style="display:flex;align-items:center;gap:6px;">
+					<a href={`${prefix}/`} class="sb-hub-back">{T.hubBack}</a>
+					<button type="button" id="sb-close-left" class="sb-drawer-close" aria-label="Close menu">✕</button>
+				</div>
 			</div>
 
 			<div class="sb-search-box">
@@ -170,6 +207,10 @@ const T = {
 					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
 					<span>{T.myMusic}</span>
 				</button>
+				<button type="button" class="sb-nav-btn" data-sb-nav="queue">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+					<span>{T.queueNav}</span>
+				</button>
 				<button type="button" class="sb-nav-btn" data-sb-nav="about">
 					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
 					<span>{T.about}</span>
@@ -198,6 +239,13 @@ const T = {
 
 		<!-- 2. Center Artist Stage + Tracklist + Bottom Floating Player -->
 		<section class="sb-center" aria-label="Center stage">
+			<!-- Mobile / Tablet Drawer Header Bar -->
+			<div class="sb-mobile-top">
+				<button type="button" id="sb-open-left" class="sb-mobile-btn">☰ {T.menuBtn}</button>
+				<span style="font-size:0.9rem;font-weight:700;">Soundbeats</span>
+				<button type="button" id="sb-open-right" class="sb-mobile-btn">♪ {T.lyricsDrawerBtn}</button>
+			</div>
+
 			<div id="sb-center-scroll" class="sb-center-scroll">
 				<!-- Hero Artist Banner -->
 				<header id="sb-hero" class="sb-hero sb-tilt">
@@ -213,94 +261,142 @@ const T = {
 							<div class="sb-hero-controls">
 								<span id="sb-hero-listeners" class="sb-hero-listeners">107,043,404 monthly listeners</span>
 								<button type="button" id="sb-hero-follow" class="sb-follow-btn">Following</button>
-								<button type="button" class="sb-circle-icon" title="Notifications" aria-label="Artist notifications">
-									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-								</button>
 								<button type="button" id="sb-hero-play" class="sb-white-play" aria-label="Play artist top track">
-									<svg class="sb-ico-play" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-									<svg class="sb-ico-pause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+									<svg class="sb-ico-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+									<svg class="sb-ico-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
 								</button>
 							</div>
 						</div>
 					</div>
 				</header>
 
-				<!-- Dynamic View Header & Provider Health Badges -->
-				<div id="sb-view-toolbar" class="sb-view-toolbar" hidden>
-					<h2 id="sb-view-heading" class="sb-view-heading">Discover</h2>
-					<div id="sb-source-badges" class="sb-source-badges"></div>
+				<!-- Always Available List Controls: Heading + Filter Chips + Refresh List + Timestamp -->
+				<div class="sb-list-controls">
+					<div class="sb-list-left">
+						<h2 id="sb-view-heading" class="sb-view-heading">The Weeknd · Top Tracks</h2>
+						<div id="sb-filter-chips" class="sb-filter-chips"></div>
+					</div>
+					<div class="sb-refresh-wrap">
+						<span id="sb-updated-lbl" class="sb-updated-lbl"></span>
+						<button type="button" id="sb-refresh-btn" class="sb-refresh-btn">
+							<span class="sb-spin-ico">↻</span>
+							<span>{T.refreshList}</span>
+						</button>
+					</div>
 				</div>
 
-				<!-- Genre / Albums / Playlist Cards -->
+				<!-- Quick Source Health Badges / Suggested Alternative Providers -->
+				<div id="sb-source-badges" class="sb-source-badges" hidden></div>
+				<div id="sb-alt-suggest" class="sb-source-badges" hidden></div>
+
+				<!-- Dynamic Cards (Discover Presets / Radio Categories / Albums / Playlists) -->
 				<div id="sb-panel-grid" class="sb-panel-grid" hidden></div>
 
-				<!-- Provider Settings Panel -->
+				<!-- Provider Settings & Recommended Sources Panel -->
 				<div id="sb-settings-panel" class="sb-settings-panel" hidden></div>
 
 				<!-- Tracklist -->
 				<div id="sb-track-list" class="sb-track-list" role="list"></div>
+
+				<!-- Load More Pagination & Auto-Prefetch Sentinel -->
+				<div id="sb-load-more-wrap" class="sb-load-more-wrap" hidden>
+					<button type="button" id="sb-load-more-btn" class="sb-load-more-btn">{T.loadMore}</button>
+				</div>
+				<div id="sb-scroll-sentinel" style="height:2px;" aria-hidden="true"></div>
 			</div>
 
-			<!-- Bottom Floating Audio Player -->
-			<div id="sb-player-bar" class="sb-player-bar" role="region" aria-label="Audio player controls">
-				<div class="sb-player-top">
-					<div class="sb-bar-left">
-						<img id="sb-bar-cover" class="sb-bar-cover" src="" alt="" />
-						<div class="sb-bar-track-meta">
-							<div id="sb-bar-title" class="sb-bar-title">Blinding Lights</div>
-							<div id="sb-bar-artist" class="sb-bar-artist">The Weeknd</div>
+			<!-- Bottom Player Dock + Floating Equalizer Popover -->
+			<div class="sb-player-wrap">
+				<div id="sb-eq-popover" class="sb-eq-popover" role="dialog" aria-label={T.eqTitle} hidden>
+					<div class="sb-eq-head">
+						<div style="display:flex;align-items:center;gap:10px;">
+							<strong style="font-size:0.84rem;">🎚 {T.eqTitle}</strong>
+							<label style="display:inline-flex;align-items:center;gap:5px;font-size:0.74rem;cursor:pointer;">
+								<input type="checkbox" id="sb-eq-toggle" checked />
+								<span>{T.eqEnable}</span>
+							</label>
 						</div>
-						<button type="button" id="sb-bar-like" class="sb-bar-icon-btn" title="Like" aria-label="Like track">♥</button>
-						<button type="button" id="sb-bar-queue" class="sb-bar-icon-btn" title="Queue" aria-label="Open queue">
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-						</button>
+						<div id="sb-eq-presets" class="sb-eq-presets"></div>
+						<button type="button" id="sb-eq-close" class="sb-mini-btn">✕</button>
 					</div>
-
-					<div class="sb-bar-center">
-						<button type="button" id="sb-bar-shuffle" class="sb-bar-icon-btn" title="Shuffle" aria-label="Shuffle">
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-						</button>
-						<button type="button" id="sb-bar-prev" class="sb-bar-icon-btn" title="Previous" aria-label="Previous track">
-							<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2" height="16"/></svg>
-						</button>
-						<button type="button" id="sb-bar-play" class="sb-play-main" aria-label="Play">
-							<svg class="sb-ico-play" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-							<svg class="sb-ico-pause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-						</button>
-						<button type="button" id="sb-bar-next" class="sb-bar-icon-btn" title="Next" aria-label="Next track">
-							<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2" height="16"/></svg>
-						</button>
-						<button type="button" id="sb-bar-repeat" class="sb-bar-icon-btn" title="Repeat" aria-label="Repeat">
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-						</button>
-					</div>
-
-					<div class="sb-bar-right">
-						<span id="sb-bar-quality" class="sb-quality-badge is-hd">320 kbps</span>
-						<button type="button" id="sb-bar-vol-btn" class="sb-bar-icon-btn" title="Mute" aria-label="Toggle mute">
-							<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-						</button>
-						<input id="sb-bar-vol" class="sb-vol-range" type="range" min="0" max="100" value="80" aria-label="Volume" />
-					</div>
+					<div id="sb-eq-bands" class="sb-eq-bands"></div>
 				</div>
 
-				<div class="sb-seek-row">
-					<span id="sb-time-cur">0:00</span>
-					<div class="sb-seek-wrap">
-						<div class="sb-buffer-track"><div id="sb-buffer-fill" class="sb-buffer-fill"></div></div>
-						<input id="sb-seek" class="sb-seek-range" type="range" min="0" max="1000" value="0" aria-label="Seek track" />
+				<div id="sb-player-bar" class="sb-player-bar" role="region" aria-label="Audio player controls">
+					<div class="sb-fs-head">
+						<span style="font-size:0.78rem;font-weight:700;color:rgba(255,255,255,0.72);">Now Playing · Soundbeats</span>
+						<button type="button" id="sb-fs-close" class="sb-mini-btn">⌄ Close</button>
 					</div>
-					<span id="sb-time-total">3:22</span>
+					<img id="sb-fs-art" class="sb-fs-art" src="" alt="" />
+
+					<div class="sb-player-top">
+						<div class="sb-bar-left">
+							<img id="sb-bar-cover" class="sb-bar-cover" src="" alt="" />
+							<div class="sb-bar-track-meta">
+								<div id="sb-bar-title" class="sb-bar-title">Blinding Lights</div>
+								<div id="sb-bar-artist" class="sb-bar-artist">The Weeknd</div>
+							</div>
+							<button type="button" id="sb-bar-like" class="sb-bar-icon-btn" title="Like" aria-label="Like track">♥</button>
+							<button type="button" id="sb-bar-queue" class="sb-bar-icon-btn" title="Queue & History" aria-label="Open queue">☰</button>
+						</div>
+
+						<div class="sb-bar-center">
+							<button type="button" id="sb-bar-shuffle" class="sb-bar-icon-btn" title="Shuffle" aria-label="Shuffle">⇄</button>
+							<button type="button" id="sb-bar-prev" class="sb-bar-icon-btn" title="Previous" aria-label="Previous track">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2" height="16"/></svg>
+							</button>
+							<button type="button" id="sb-bar-play" class="sb-play-main" aria-label="Play">
+								<svg class="sb-ico-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+								<svg class="sb-ico-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+							</button>
+							<button type="button" id="sb-bar-next" class="sb-bar-icon-btn" title="Next" aria-label="Next track">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2" height="16"/></svg>
+							</button>
+							<button type="button" id="sb-bar-repeat" class="sb-bar-icon-btn" title="Repeat" aria-label="Repeat">↻</button>
+						</div>
+
+						<div class="sb-bar-right">
+							<span id="sb-bar-quality" class="sb-quality-badge is-hd">256 AAC</span>
+							<button type="button" id="sb-bar-vol-btn" class="sb-bar-icon-btn" title="Mute (M)" aria-label="Toggle mute">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+							</button>
+							<input id="sb-bar-vol" class="sb-vol-range" type="range" min="0" max="100" value="80" aria-label="Volume" />
+						</div>
+					</div>
+
+					<!-- Selectable Audio Visualizer Canvas (SoundCloud Wave / Spectrum / Pulse) -->
+					<canvas id="sb-vis-canvas" class="sb-vis-canvas" width="680" height="36"></canvas>
+
+					<div class="sb-seek-row">
+						<span id="sb-time-cur">0:00</span>
+						<div class="sb-seek-wrap">
+							<div class="sb-buffer-track"><div id="sb-buffer-fill" class="sb-buffer-fill"></div></div>
+							<input id="sb-seek" class="sb-seek-range" type="range" min="0" max="1000" value="0" aria-label="Seek track" />
+						</div>
+						<span id="sb-time-total">3:22</span>
+					</div>
+
+					<div class="sb-player-meta-row">
+						<div id="sb-bar-status" class="sb-bar-status"></div>
+						<div class="sb-player-tools">
+							<button type="button" id="sb-bar-eq" class="sb-tool-btn is-active" title="Equalizer (E)">🎚 {T.eqBtn}</button>
+							<button type="button" id="sb-bar-vis" class="sb-tool-btn is-active" title="Switch visualizer">🌊 SoundCloud</button>
+							<button type="button" id="sb-bar-download" class="sb-tool-btn" title="Download current track">⬇ {T.dlBtn}</button>
+							<button type="button" id="sb-expand-btn" class="sb-tool-btn sb-expand-btn" aria-label="Expand player">⌃</button>
+						</div>
+					</div>
 				</div>
-				<div id="sb-bar-status" class="sb-bar-status"></div>
 			</div>
 		</section>
 
-		<!-- 3. Right Sidebar: Recommended + Top Artists + Mint Synced Lyrics -->
-		<aside class="sb-right" aria-label="Recommendations and lyrics">
+		<!-- 3. Right Sidebar / Drawer: Recommended + Top Artists + Synced Lyrics -->
+		<aside id="sb-right" class="sb-right" aria-label="Recommendations and lyrics">
 			<div class="sb-right-head">
 				<h2 class="sb-right-title">{T.recommended}</h2>
-				<button type="button" id="sb-rec-more" class="sb-see-more">{T.seeMore}</button>
+				<div style="display:flex;align-items:center;gap:6px;">
+					<button type="button" id="sb-rec-more" class="sb-see-more">{T.seeMore}</button>
+					<button type="button" id="sb-close-right" class="sb-drawer-close" aria-label="Close panel">✕</button>
+				</div>
 			</div>
 
 			<div class="sb-rec-card sb-tilt">
@@ -336,6 +432,17 @@ const T = {
 			</section>
 		</aside>
 	</main>
+
+	<!-- Sticky Mobile Bottom Navigation Bar (< 768px) -->
+	<nav class="sb-mobile-nav" aria-label="Mobile navigation">
+		<button type="button" class="sb-mob-tab is-active" data-sb-nav="artist"><span>👤</span><span>{T.artist}</span></button>
+		<button type="button" class="sb-mob-tab" data-sb-nav="discover"><span>🧭</span><span>{T.discover}</span></button>
+		<button type="button" class="sb-mob-tab" data-sb-nav="radio"><span>📻</span><span>{T.radio}</span></button>
+		<button type="button" class="sb-mob-tab" data-sb-nav="queue"><span>☰</span><span>{T.queueNav}</span></button>
+		<button type="button" class="sb-mob-tab" data-sb-nav="settings"><span>⚙</span><span>{T.settings}</span></button>
+	</nav>
+
+	<div id="sb-toast-wrap" class="sb-toast-wrap" aria-live="polite"></div>
 </div>
 
 <script>
