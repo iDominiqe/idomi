@@ -1,0 +1,19 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import SoundbeatsApp from '../../components/music/SoundbeatsApp.astro';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Soundbeats — Hi-Res Spatial Music Hub | iDominiqe</title>
+		<meta name="description" content="Glassmorphic Soundbeats music player on Astro featuring FLAC/320k auto-parser, dynamic cover-art parallax, and synced LRCLIB lyrics." />
+		<link id="cat-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<ClientRouter />
+	</head>
+	<body>
+		<SoundbeatsApp lang="en" />
+	</body>
+</html>

@@ -17,6 +17,7 @@ const dockCopy = {
 		nav: 'Spatial Navigation Dock',
 		home: 'Home',
 		projects: 'Projects',
+		music: 'Soundbeats Music',
 		calculator: 'Calculator',
 		about: 'About & Bio',
 		system: 'About Your System',
@@ -29,6 +30,7 @@ const dockCopy = {
 		nav: 'Navigare spațială',
 		home: 'Acasă',
 		projects: 'Proiecte',
+		music: 'Muzică Soundbeats',
 		calculator: 'Calculator',
 		about: 'Despre Mine',
 		system: 'Despre Sistem',
@@ -41,6 +43,7 @@ const dockCopy = {
 		nav: 'Пространственная навигация',
 		home: 'Главная',
 		projects: 'Проекты',
+		music: 'Музыка Soundbeats',
 		calculator: 'Калькулятор',
 		about: 'Обо мне',
 		system: 'О вашей системе',
@@ -210,6 +213,13 @@ const isThemes = stripped.startsWith('/guides/themes');
 					<rect x="13" y="3" width="8" height="8" rx="2" />
 					<rect x="3" y="13" width="8" height="8" rx="2" />
 					<rect x="13" y="13" width="8" height="8" rx="2" />
+				</svg>
+			</a>
+			<a href={`${prefix}/music/`} class="vsl-dock-btn" data-tip={dockCopy.music} aria-label={dockCopy.music}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M9 18V5l12-2v13" />
+					<circle cx="6" cy="18" r="3" />
+					<circle cx="18" cy="16" r="3" />
 				</svg>
 			</a>
 			<a href={`${prefix}/calculator/`} class={`vsl-dock-btn ${isCalculator ? 'is-active' : ''}`} data-tip={dockCopy.calculator} aria-label={dockCopy.calculator}>
