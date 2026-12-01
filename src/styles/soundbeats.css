@@ -17,6 +17,22 @@
 
 * {
 	box-sizing: border-box;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: 5px;
+	height: 5px;
+}
+
+*::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.22);
+	border-radius: 999px;
+}
+
+[hidden] {
+	display: none !important;
 }
 
 html,
@@ -98,30 +114,31 @@ body {
 	border: 1px solid rgba(255, 255, 255, 0.24);
 	box-shadow: 0 38px 90px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 	display: grid;
-	grid-template-columns: 224px minmax(0, 1fr) 292px;
+	grid-template-columns: 244px minmax(0, 1fr) 292px;
 	overflow: hidden;
 }
 
 /* ---------- Left Navigation Rail ---------- */
 .sb-sidebar {
-	padding: 22px 16px 16px;
+	padding: 20px 14px 14px;
 	border-right: 1px solid rgba(255, 255, 255, 0.12);
 	background: rgba(12, 22, 30, 0.28);
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 10px;
 	overflow-y: auto;
+	overflow-x: hidden;
 }
 
 .sb-brand-row {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
+	gap: 6px;
 }
 
 .sb-brand {
-	font-size: 1.55rem;
+	font-size: 1.32rem;
 	font-weight: 600;
 	letter-spacing: -0.03em;
 	color: #ffffff;
@@ -232,8 +249,8 @@ body {
 	padding-top: 10px;
 	border-top: 1px solid rgba(255, 255, 255, 0.12);
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
+	flex-direction: column;
+	align-items: stretch;
 	gap: 8px;
 }
 
@@ -272,9 +289,10 @@ body {
 }
 
 .sb-lang-pills {
-	display: inline-flex;
-	gap: 2px;
-	padding: 2px;
+	display: flex;
+	justify-content: center;
+	gap: 4px;
+	padding: 3px;
 	border-radius: 999px;
 	background: rgba(255, 255, 255, 0.1);
 }
@@ -799,9 +817,9 @@ body {
 
 .sb-player-top {
 	display: grid;
-	grid-template-columns: minmax(160px, 1fr) auto minmax(160px, 1fr);
+	grid-template-columns: minmax(0, 1.05fr) auto minmax(0, 1fr);
 	align-items: center;
-	gap: 12px;
+	gap: 10px;
 }
 
 .sb-bar-left {
@@ -918,13 +936,15 @@ body {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	gap: 8px;
+	gap: 6px;
+	min-width: 0;
 }
 
 .sb-vol-range {
-	width: 78px;
+	width: 64px;
 	accent-color: #ffffff;
 	cursor: pointer;
+	flex-shrink: 0;
 }
 
 .sb-bar-status {

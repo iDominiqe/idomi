@@ -216,8 +216,9 @@ export function mountSoundbeats(root: HTMLElement): void {
 		if (barArtist) barArtist.textContent = currentTrack.artist;
 		if (barQualityEl) {
 			barQualityEl.textContent = currentTrack.isLive
-				? `${labels.liveRadio}${currentTrack.codec} ${currentTrack.bitrateKbps}k`
-				: `${currentTrack.qualityLabel} · ${currentTrack.providerLabel}`;
+				? `${labels.liveRadio}${currentTrack.codec}`
+				: currentTrack.qualityLabel;
+			barQualityEl.title = `${currentTrack.qualityLabel} · ${currentTrack.providerLabel}`;
 			barQualityEl.className = `sb-quality-badge ${
 				currentTrack.bitrateKbps >= 900 ? 'is-flac' : currentTrack.bitrateKbps >= 320 ? 'is-hd' : ''
 			}`;
@@ -976,6 +977,20 @@ export function mountSoundbeats(root: HTMLElement): void {
 		switchView('mymusic');
 	});
 
+	const fallbackSvg =
+		"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Crect width='240' height='240' rx='36' fill='%230f172a'/%3E%3Cpath d='M100 156V86l66-14v64' stroke='%23ffffff' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='88' cy='156' r='16' fill='%23ffffff'/%3E%3Ccircle cx='154' cy='140' r='16' fill='%23ffffff'/%3E%3C/svg%3E";
+
+	root.addEventListener(
+		'error',
+		(e) => {
+			const target = e.target;
+			if (target instanceof HTMLImageElement && target.src !== fallbackSvg) {
+				target.src = fallbackSvg;
+			}
+		},
+		true
+	);
+
 	// Initial render + asynchronous hydration of real streams, artist avatars, and lyrics
 	renderHero();
 	renderTrackRows();
@@ -992,6 +1007,14 @@ export function mountSoundbeats(root: HTMLElement): void {
 			artistTracks = weekndTracks;
 			queue = [...weekndTracks];
 			recommendedPool = weekndTracks;
+			const artCover = weekndTracks.find((t) => t.coverUrl && !t.coverUrl.startsWith('data:'))?.coverUrl;
+			if (artCover) {
+				FEATURED_ARTISTS[0].avatarUrl = artCover;
+				FEATURED_ARTISTS[0].bannerUrl = artCover;
+				if (activeArtist.id === 'the-weeknd') {
+					activeArtist = { ...activeArtist, avatarUrl: artCover, bannerUrl: artCover };
+				}
+			}
 			const second = weekndTracks[1] || weekndTracks[0];
 			if (!audio.src) {
 				currentTrack = second;
@@ -1004,8 +1027,9 @@ export function mountSoundbeats(root: HTMLElement): void {
 				renderHero();
 				renderTrackRows();
 			}
+			renderTopArtists();
 			renderRecommended();
-			applyDynamicBackdrop(root, weekndTracks[0].coverUrl, 'The Weeknd');
+			applyDynamicBackdrop(root, artCover || weekndTracks[0].coverUrl, 'The Weeknd');
 		}
 
 		// Hydrate Top Artists thumbnails cleanly from Apple iTunes
