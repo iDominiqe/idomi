@@ -1,6 +1,10 @@
 const DEFAULT_FAVICON_HREF = '/favicon.svg';
 const SIZE = 64;
 
+const isMobileTouch =
+	typeof window !== 'undefined' &&
+	(window.matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+
 let favCanvas: HTMLCanvasElement | null = null;
 
 function ensureFaviconLink(): HTMLLinkElement {
@@ -20,7 +24,7 @@ export function updateDynamicFavicon(options: {
 	accentRgb: string;
 }): void {
 	const link = ensureFaviconLink();
-	if (!options.enabled || !options.isPlaying) {
+	if (isMobileTouch || !options.enabled || !options.isPlaying) {
 		if (!link.getAttribute('href')?.endsWith('favicon.svg')) {
 			link.type = 'image/svg+xml';
 			link.href = DEFAULT_FAVICON_HREF;

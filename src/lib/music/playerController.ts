@@ -7,11 +7,13 @@ import {
 	FALLBACK_ARTWORK,
 	FEATURED_ARTISTS,
 	INITIAL_WEEKND_SEED,
+	MUSIC_CATEGORIES,
 	fetchGlobalRadioByCategory,
 	fetchTrackLyrics,
 	fetchTrendingFeed,
 	getProviderConfigs,
 	getRecommendedProvidersForQuery,
+	getThumbCoverUrl,
 	moveProviderPriority,
 	resetProviderPrefs,
 	resolveArtistTopTracks,
@@ -187,6 +189,9 @@ export function mountSoundbeats(root: HTMLElement): void {
 	let hasMorePages = false;
 	let isLoadingMore = false;
 	let activeRadioCat: RadioCategory = 'all';
+	let activeCategoryId = '';
+	let lastSearchProviderIds: string[] | undefined;
+	let lastSearchHeading: string | undefined;
 	let activeSearchFilter: SearchFilterKind = 'all';
 	let lastQuery = '';
 	let lastHealth: ProviderHealth[] = [];
@@ -197,8 +202,29 @@ export function mountSoundbeats(root: HTMLElement): void {
 	let triedRemoteBackup = false;
 	let usingCors = true;
 	let recommendedIdx = 0;
-	let recommendedPool: MusicTrack[] = [...INITIAL_WEEKND_SEED];
+	let recommendedPool: MusicTrack[] = [...INITIAL_WEEKND_SEED].reverse();
 	let localTracks: MusicTrack[] = [];
+
+	const isMobileDevice =
+		window.matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+	const shuffleTracks = (items: MusicTrack[]): MusicTrack[] => {
+		const arr = [...items];
+		for (let i = arr.length - 1; i > 0; i -= 1) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[arr[i], arr[j]] = [arr[j], arr[i]];
+		}
+		return arr;
+	};
+
+	const buildFreshRecommendedPool = (tracks: MusicTrack[], excludeTopFrom: MusicTrack[] = displayTracks) => {
+		const topIds = new Set(excludeTopFrom.slice(0, 4).map((t) => t.id));
+		if (currentTrack?.id) topIds.add(currentTrack.id);
+		const distinct = tracks.filter((t) => !topIds.has(t.id));
+		const base = distinct.length >= 3 ? distinct : tracks.filter((t) => t.id !== currentTrack?.id);
+		recommendedPool = shuffleTracks(base.length > 0 ? base : tracks);
+		recommendedIdx = 0;
+	};
 
 	const activeAudio = () => (usingCors ? corsAudio : directAudio);
 	corsAudio.volume = prefs.volume;
@@ -263,6 +289,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 	const eqCloseBtn = root.querySelector('#sb-eq-close') as HTMLButtonElement | null;
 
 	// Right Column DOM
+	const rightTagsEl = root.querySelector('#sb-right-tags') as HTMLElement | null;
 	const recCover = root.querySelector('#sb-rec-cover') as HTMLImageElement | null;
 	const recTitle = root.querySelector('#sb-rec-title') as HTMLElement | null;
 	const recArtist = root.querySelector('#sb-rec-artist') as HTMLElement | null;
@@ -604,9 +631,27 @@ export function mountSoundbeats(root: HTMLElement): void {
 		renderTrackRows();
 	};
 
+	const renderRightTags = () => {
+		if (!rightTagsEl) return;
+		rightTagsEl.replaceChildren();
+		MUSIC_CATEGORIES.slice(0, 8).forEach((cat) => {
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = `sb-tag-pill ${activeCategoryId === cat.id ? 'is-active' : ''}`;
+			btn.innerHTML = `<span>${cat.emoji}</span><span>${cat.label}</span>`;
+			btn.addEventListener('click', () => {
+				activeCategoryId = cat.id;
+				renderRightTags();
+				closeDrawers();
+				runSearch(cat.query, 1, false, `${cat.emoji} ${cat.label}`, cat.providerIds, true);
+			});
+			rightTagsEl.appendChild(btn);
+		});
+	};
+
 	const renderRecommended = () => {
 		const candidate = recommendedPool[recommendedIdx % Math.max(1, recommendedPool.length)] || currentTrack;
-		if (recCover) recCover.src = candidate.coverUrl;
+		if (recCover) recCover.src = getThumbCoverUrl(candidate.coverUrl);
 		if (recTitle) recTitle.textContent = candidate.title;
 		if (recArtist) recArtist.textContent = `${candidate.artist} · ${candidate.qualityLabel}`;
 	};
@@ -735,10 +780,13 @@ export function mountSoundbeats(root: HTMLElement): void {
 			}
 
 			const cover = document.createElement('img');
-			cover.src = track.coverUrl;
+			cover.src = getThumbCoverUrl(track.coverUrl);
 			cover.alt = track.title;
 			cover.className = 'sb-tr-cover';
 			cover.loading = 'lazy';
+			cover.decoding = 'async';
+			cover.width = 38;
+			cover.height = 38;
 
 			const info = document.createElement('div');
 			info.className = 'sb-tr-info';
@@ -819,11 +867,13 @@ export function mountSoundbeats(root: HTMLElement): void {
 		panelGridEl.replaceChildren();
 		const cats: Array<{ id: RadioCategory; label: string }> = [
 			{ id: 'all', label: '🌍 All Global' },
-			{ id: 'electronic', label: '⚡ Electronic' },
+			{ id: 'electronic', label: '⚡ Electro' },
+			{ id: 'dance', label: '💃 Dance' },
 			{ id: 'lofi', label: '☕ Lo-Fi & Chill' },
 			{ id: 'hiphop', label: '🎤 Hip-Hop' },
 			{ id: 'rock', label: '🎸 Rock' },
 			{ id: 'pop', label: '✨ Pop' },
+			{ id: 'indie', label: '🪕 Indie' },
 			{ id: 'synthwave', label: '🌆 Synthwave' },
 			{ id: 'jazz', label: '🎷 Jazz' },
 			{ id: 'ambient', label: '🌌 Ambient' },
@@ -850,19 +900,17 @@ export function mountSoundbeats(root: HTMLElement): void {
 		panelGridEl.replaceChildren();
 
 		if (mode === 'discover') {
-			const presets = [
-				{ label: '⚡ FLAC Lossless', q: 'classical jazz piano', color: '#34d399', ids: ['archive-flac', 'musopen-flac'] },
-				{ label: '🌆 Synthwave 320k', q: 'synthwave retrowave', color: '#38bdf8', ids: ['audius', 'hearthis'] },
-				{ label: '🎧 Electronic Mix', q: 'deep house melodic', color: '#a78bfa', ids: ['audius', 'hearthis'] },
-				{ label: '🔥 Pop & R&B Hits', q: 'The Weeknd Dua Lipa', color: '#f472b6', ids: ['itunes'] },
-			];
-			presets.forEach((p) => {
+			MUSIC_CATEGORIES.forEach((cat) => {
 				const btn = document.createElement('button');
 				btn.type = 'button';
-				btn.className = 'sb-discover-card sb-tilt';
-				btn.style.setProperty('--card-accent', p.color);
-				btn.innerHTML = `<div class="sb-dc-badge">Auto-Parser</div><div class="sb-dc-title">${p.label}</div>`;
-				btn.addEventListener('click', () => runSearch(p.q, 1, false, p.label, p.ids));
+				btn.className = `sb-discover-card ${activeCategoryId === cat.id ? 'is-active' : ''}`;
+				btn.style.setProperty('--card-accent', cat.color);
+				btn.innerHTML = `<div class="sb-dc-badge">${cat.emoji}</div><div class="sb-dc-title">${cat.label}</div>`;
+				btn.addEventListener('click', () => {
+					activeCategoryId = cat.id;
+					renderRightTags();
+					runSearch(cat.query, 1, false, `${cat.emoji} ${cat.label}`, cat.providerIds, true);
+				});
 				panelGridEl.appendChild(btn);
 			});
 		} else if (mode === 'albums') {
@@ -1178,7 +1226,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 	};
 
 	const preloadNextTrack = () => {
-		if (!preloader || queue.length < 2 || !isPrefetchAllowed(settings.prefetchMode)) return;
+		if (isMobileDevice || !preloader || queue.length < 2 || !isPrefetchAllowed(settings.prefetchMode)) return;
 		const next = queue[(currentIndex + 1) % queue.length];
 		if (next && next.streamUrl && !next.isLive && preloader.src !== next.streamUrl) {
 			preloader.src = next.streamUrl;
@@ -1277,12 +1325,21 @@ export function mountSoundbeats(root: HTMLElement): void {
 		await switchView('artist', forceRefresh);
 	}
 
-	async function runSearch(query: string, page = 1, forceRefresh = false, heading?: string, providerIds?: string[]): Promise<void> {
+	async function runSearch(
+		query: string,
+		page = 1,
+		forceRefresh = false,
+		heading?: string,
+		providerIds?: string[],
+		diversify = false
+	): Promise<void> {
 		const q = query.trim();
 		if (!q) return;
 		if (searchAbort) searchAbort.abort();
 		searchAbort = new AbortController();
 		lastQuery = q;
+		lastSearchProviderIds = providerIds;
+		lastSearchHeading = heading;
 		currentPage = page;
 
 		activeView = 'browse';
@@ -1291,6 +1348,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 		if (settingsPanelEl) settingsPanelEl.hidden = true;
 		if (trackListEl) trackListEl.hidden = false;
 		if (viewHeading) viewHeading.textContent = heading || `Results: "${q}"`;
+		renderDiscoverOrAlbumsCards('discover');
 		renderSearchFilterChips(true);
 		renderAltProviderSuggestions(q);
 
@@ -1303,6 +1361,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 			providerIds,
 			page,
 			forceRefresh,
+			diversify: diversify || forceRefresh,
 			qualityPref: settings.qualityPref,
 			signal: searchAbort.signal,
 		});
@@ -1316,6 +1375,10 @@ export function mountSoundbeats(root: HTMLElement): void {
 		allLoadedTracks = page === 1 ? bundle.tracks : [...allLoadedTracks, ...bundle.tracks];
 		renderSourceBadges(lastHealth);
 		applySearchFilter();
+		if (bundle.tracks.length > 0) {
+			buildFreshRecommendedPool(allLoadedTracks, displayTracks);
+			renderRecommended();
+		}
 		setStatus(bundle.fromCache ? 'Instant cache' : '', false);
 	}
 
@@ -1371,6 +1434,8 @@ export function mountSoundbeats(root: HTMLElement): void {
 		renderSearchFilterChips(false);
 
 		if (nextView === 'artist' || nextView === 'home') {
+			activeCategoryId = '';
+			renderRightTags();
 			if (heroSection) heroSection.hidden = false;
 			if (viewHeading) viewHeading.textContent = `${activeArtist.name} · Top Tracks`;
 			renderHero();
@@ -1380,7 +1445,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 				refreshBtn?.classList.remove('is-loading');
 				if (tracks.length > 0) {
 					artistTracks = tracks;
-					recommendedPool = tracks;
+					buildFreshRecommendedPool(tracks, tracks);
 					const artCover = tracks.find((t) => t.coverUrl && !t.coverUrl.startsWith('data:'))?.coverUrl;
 					if (artCover) {
 						activeArtist = { ...activeArtist, avatarUrl: artCover, bannerUrl: artCover };
@@ -1388,6 +1453,8 @@ export function mountSoundbeats(root: HTMLElement): void {
 					if (updatedLbl) updatedLbl.textContent = `${T.updatedAt} ${formatClock(Date.now())}`;
 					applyDynamicBackdrop(root, activeArtist.bannerUrl, activeArtist.name);
 				}
+			} else {
+				buildFreshRecommendedPool(artistTracks, artistTracks);
 			}
 			allLoadedTracks = [...artistTracks];
 			displayTracks = [...artistTracks];
@@ -1402,6 +1469,8 @@ export function mountSoundbeats(root: HTMLElement): void {
 		if (heroSection) heroSection.hidden = true;
 
 		if (nextView === 'discover') {
+			activeCategoryId = '';
+			renderRightTags();
 			if (viewHeading) viewHeading.textContent = 'Discover Hi-Res & Lossless';
 			renderDiscoverOrAlbumsCards('discover');
 			refreshBtn?.classList.add('is-loading');
@@ -1411,12 +1480,21 @@ export function mountSoundbeats(root: HTMLElement): void {
 			hasMorePages = trend.hasMore;
 			allLoadedTracks = trend.tracks;
 			displayTracks = trend.tracks;
+			if (trend.tracks.length > 0) {
+				buildFreshRecommendedPool(trend.tracks, trend.tracks);
+				renderRecommended();
+			}
 			if (updatedLbl) updatedLbl.textContent = `${T.updatedAt} ${formatClock(trend.updatedAt)}`;
 			renderSourceBadges(lastHealth);
 			renderTrackRows();
 		} else if (nextView === 'browse') {
-			if (viewHeading) viewHeading.textContent = 'Browse Open Catalogs';
+			if (viewHeading) viewHeading.textContent = lastSearchHeading || 'Browse Open Catalogs';
 			renderDiscoverOrAlbumsCards('discover');
+			if (allLoadedTracks.length === 0) {
+				const trend = await fetchTrendingFeed(1, forceRefresh, settings.qualityPref);
+				allLoadedTracks = trend.tracks;
+				hasMorePages = trend.hasMore;
+			}
 			displayTracks = allLoadedTracks.length > 0 ? allLoadedTracks : queue;
 			renderTrackRows();
 		} else if (nextView === 'radio') {
@@ -1526,7 +1604,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 
 	refreshBtn?.addEventListener('click', async () => {
 		if (activeView === 'browse' && lastQuery) {
-			await runSearch(lastQuery, 1, true);
+			await runSearch(lastQuery, 1, true, lastSearchHeading, lastSearchProviderIds, true);
 		} else {
 			await switchView(activeView, true);
 		}
@@ -1757,8 +1835,20 @@ export function mountSoundbeats(root: HTMLElement): void {
 		const candidate = recommendedPool[recommendedIdx % Math.max(1, recommendedPool.length)] || currentTrack;
 		playTrack(candidate, queue);
 	});
-	recMoreBtn?.addEventListener('click', () => {
+	recMoreBtn?.addEventListener('click', async () => {
 		recommendedIdx += 1;
+		if (recommendedIdx >= recommendedPool.length || recommendedPool.length < 4) {
+			const randomCat = MUSIC_CATEGORIES[Math.floor(Math.random() * MUSIC_CATEGORIES.length)];
+			const fresh = await searchAcrossProviders(randomCat.query, {
+				providerIds: randomCat.providerIds || ['audius', 'hearthis', 'itunes'],
+				forceRefresh: true,
+				diversify: true,
+				qualityPref: settings.qualityPref,
+			});
+			if (fresh.tracks.length > 0) {
+				buildFreshRecommendedPool(fresh.tracks, displayTracks);
+			}
+		}
 		renderRecommended();
 	});
 
@@ -1848,6 +1938,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 	renderEqUi();
 	renderHero();
 	renderTrackRows();
+	renderRightTags();
 	renderTopArtists();
 	renderRecommended();
 	updatePlayerChrome();
@@ -1862,7 +1953,7 @@ export function mountSoundbeats(root: HTMLElement): void {
 			artistTracks = weekndTracks;
 			allLoadedTracks = [...weekndTracks];
 			queue = [...weekndTracks];
-			recommendedPool = weekndTracks;
+			buildFreshRecommendedPool(weekndTracks, weekndTracks);
 			const artCover = weekndTracks.find((t) => t.coverUrl && !t.coverUrl.startsWith('data:'))?.coverUrl;
 			if (artCover) {
 				FEATURED_ARTISTS[0].avatarUrl = artCover;

@@ -1,6 +1,7 @@
 import { cacheGet, cacheSet, TTL_META_MS, TTL_SEARCH_MS } from './cache';
 import type {
 	MusicArtist,
+	MusicCategoryPreset,
 	MusicProvider,
 	MusicTrack,
 	ProviderConfig,
@@ -12,6 +13,48 @@ import type {
 } from './types';
 
 const PROVIDER_PREFS_KEY = 'sb_provider_prefs_v2';
+const SEEN_FEED_IDS_KEY = 'sb_seen_feed_ids_v1';
+const FEED_CYCLE_KEY = 'sb_feed_cycle_v1';
+
+export const MUSIC_CATEGORIES: MusicCategoryPreset[] = [
+	{ id: 'rock', label: 'Rock & Alt', emoji: '🎸', query: 'rock alternative classic rock', color: '#fb7185' },
+	{ id: 'electro', label: 'Electro', emoji: '⚡', query: 'electro electronic future bass', color: '#38bdf8' },
+	{ id: 'dance', label: 'Dance & Club', emoji: '💃', query: 'dance club edm festival', color: '#f472b6' },
+	{ id: 'pop', label: 'Pop & R&B', emoji: '🔥', query: 'pop rnb hits chart', color: '#c084fc' },
+	{ id: 'hiphop', label: 'Hip-Hop', emoji: '🎤', query: 'hip hop rap trap beats', color: '#fbbf24' },
+	{ id: 'synthwave', label: 'Synthwave', emoji: '🌆', query: 'synthwave retrowave outrun', color: '#22d3ee' },
+	{ id: 'house', label: 'House & Techno', emoji: '🎛', query: 'deep house melodic techno', color: '#818cf8' },
+	{ id: 'lofi', label: 'Lo-Fi & Chill', emoji: '☕', query: 'lofi chillhop study beats', color: '#34d399' },
+	{ id: 'jazz', label: 'Jazz & Piano', emoji: '🎷', query: 'jazz piano smooth jazz', color: '#f59e0b' },
+	{ id: 'indie', label: 'Acoustic & Indie', emoji: '🪕', query: 'acoustic indie pop folk', color: '#a3e635' },
+	{ id: 'dnb', label: 'Drum & Bass', emoji: '🥁', query: 'drum and bass liquid dnb', color: '#2dd4bf' },
+	{
+		id: 'flac',
+		label: 'Classical FLAC',
+		emoji: '🎻',
+		query: 'classical symphony piano concert',
+		color: '#6ee7b7',
+		providerIds: ['archive-flac', 'musopen-flac'],
+	},
+];
+
+const TRENDING_ROTATION_QUERIES = [
+	'electronic dance house',
+	'rock indie alternative',
+	'synthwave retrowave cyber',
+	'pop rnb vocal hits',
+	'hip hop instrumental beats',
+	'deep house melodic techno',
+	'lofi chillhop ambient',
+	'jazz piano acoustic soul',
+	'drum and bass liquid',
+	'edm club festival remix',
+];
+
+export function getThumbCoverUrl(url: string): string {
+	if (!url) return FALLBACK_ARTWORK;
+	return url.replace('/600x600bb.', '/160x160bb.');
+}
 
 export const FALLBACK_ARTWORK =
 	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230ea5e9'/%3E%3Cstop offset='50%25' stop-color='%233b82f6'/%3E%3Cstop offset='100%25' stop-color='%2310b981'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='240' height='240' rx='36' fill='%230f172a'/%3E%3Ccircle cx='120' cy='120' r='74' fill='url(%23g)' opacity='0.26'/%3E%3Cpath d='M100 156V86l66-14v64' stroke='%23ffffff' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='88' cy='156' r='16' fill='%23ffffff'/%3E%3Ccircle cx='154' cy='140' r='16' fill='%23ffffff'/%3E%3C/svg%3E";
@@ -238,6 +281,90 @@ export function sortAndDedupeByBitrate(
 		}
 	}
 	return Array.from(seen.values());
+}
+
+function readSeenIds(): string[] {
+	try {
+		const raw = localStorage.getItem(SEEN_FEED_IDS_KEY);
+		const parsed = raw ? JSON.parse(raw) : [];
+		return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+function recordSeenIds(newIds: string[]): void {
+	try {
+		const prev = readSeenIds();
+		const merged = Array.from(new Set([...newIds, ...prev])).slice(0, 64);
+		localStorage.setItem(SEEN_FEED_IDS_KEY, JSON.stringify(merged));
+	} catch {}
+}
+
+function nextFeedCycle(advance: boolean): number {
+	try {
+		const cur = Number(localStorage.getItem(FEED_CYCLE_KEY) || '0') || 0;
+		if (!advance) return cur;
+		const nxt = (cur + 1) % 1000;
+		localStorage.setItem(FEED_CYCLE_KEY, String(nxt));
+		return nxt;
+	} catch {
+		return Math.floor(Math.random() * 10);
+	}
+}
+
+function shuffleSlice<T>(items: T[]): T[] {
+	const arr = [...items];
+	for (let i = arr.length - 1; i > 0; i -= 1) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[arr[i], arr[j]] = [arr[j], arr[i]];
+	}
+	return arr;
+}
+
+/**
+ * Prevents one static catalog (like 4 cached Archive FLAC files) from locking positions #1..#4 forever:
+ * separates unseen vs previously surfaced IDs, light-shuffles within provider buckets, and round-robin interleaves.
+ */
+function diversifyAndFreshSort(tracks: MusicTrack[]): MusicTrack[] {
+	if (tracks.length <= 2) return tracks;
+	const seenSet = new Set(readSeenIds());
+	const fresh = tracks.filter((t) => !seenSet.has(t.id));
+	const stale = tracks.filter((t) => seenSet.has(t.id));
+
+	const interleave = (pool: MusicTrack[]): MusicTrack[] => {
+		const buckets = new Map<string, MusicTrack[]>();
+		for (const item of pool) {
+			const list = buckets.get(item.providerId) || [];
+			list.push(item);
+			buckets.set(item.providerId, list);
+		}
+		const keys = shuffleSlice(Array.from(buckets.keys())).map((k) => {
+			const items = buckets.get(k)!;
+			// Preserve high bitrate bias while rotating within the top items
+			const head = shuffleSlice(items.slice(0, 6));
+			const tail = items.slice(6);
+			buckets.set(k, [...head, ...tail]);
+			return k;
+		});
+		const out: MusicTrack[] = [];
+		let remaining = true;
+		while (remaining) {
+			remaining = false;
+			for (const k of keys) {
+				const q = buckets.get(k);
+				if (q && q.length > 0) {
+					out.push(q.shift()!);
+					if (q.length > 0) remaining = true;
+				}
+			}
+		}
+		return out;
+	};
+
+	const result = [...interleave(fresh), ...interleave(stale)];
+	recordSeenIds(result.slice(0, 12).map((t) => t.id));
+	return result;
 }
 
 // ---------- Core Provider 1: Internet Archive FLAC / MP3 ----------
@@ -875,31 +1002,38 @@ export async function searchAcrossProviders(
 		includeArchive?: boolean;
 		page?: number;
 		forceRefresh?: boolean;
+		diversify?: boolean;
+		useTrendingEndpoints?: boolean;
 		qualityPref?: QualityPreference;
 		signal?: AbortSignal;
 	} = {}
 ): Promise<SearchResultBundle> {
 	const cleanQ = query.trim();
-	const page = Math.max(1, options.page || 1);
+	const rawPage = Math.max(1, options.page || 1);
+	const cycle = options.forceRefresh ? nextFeedCycle(true) : nextFeedCycle(false);
+	const effectivePage = options.forceRefresh ? rawPage + (cycle % 3) : rawPage;
 	const st = loadRawProviderState();
 	const activeProviders = getProviderConfigs()
 		.filter((cfg) => {
 			if (!cfg.enabled) return false;
 			if (options.providerIds && !options.providerIds.includes(cfg.id)) return false;
 			if (options.includeArchive === false && (cfg.id === 'archive-flac' || cfg.id === 'musopen-flac')) return false;
-			if (page > 1 && cfg.supportsPagination === false) return false;
+			if (effectivePage > 1 && cfg.supportsPagination === false) return false;
 			return true;
 		})
 		.map((cfg) => MUSIC_PROVIDERS.find((p) => p.config.id === cfg.id)!)
 		.filter(Boolean);
 
-	const cacheKey = `search:${cleanQ.toLowerCase()}:p${page}:q${options.qualityPref || 'lossless'}:${activeProviders
+	const cacheKey = `search:${cleanQ.toLowerCase()}:p${rawPage}:q${options.qualityPref || 'lossless'}:d${options.diversify ? 1 : 0}:${activeProviders
 		.map((p) => p.config.id)
 		.join(',')}`;
 
 	if (!options.forceRefresh) {
 		const cached = cacheGet<SearchResultBundle>(cacheKey);
-		if (cached) return { ...cached, fromCache: true };
+		if (cached) {
+			const tracks = options.diversify ? diversifyAndFreshSort(cached.tracks) : cached.tracks;
+			return { ...cached, tracks, fromCache: true };
+		}
 	}
 
 	const health: ProviderHealth[] = [];
@@ -907,7 +1041,10 @@ export async function searchAcrossProviders(
 		activeProviders.map(async (provider) => {
 			const t0 = performance.now();
 			try {
-				const list = await provider.search(cleanQ, options.signal, page);
+				const list =
+					options.useTrendingEndpoints && provider.getTrending
+						? await provider.getTrending(options.signal, effectivePage)
+						: await provider.search(cleanQ, options.signal, effectivePage);
 				health.push({
 					id: provider.config.id,
 					name: provider.config.name,
@@ -935,7 +1072,8 @@ export async function searchAcrossProviders(
 		if (r.status === 'fulfilled') combined.push(...r.value);
 	}
 
-	const tracks = sortAndDedupeByBitrate(combined, options.qualityPref || 'lossless', st.priority);
+	const sorted = sortAndDedupeByBitrate(combined, options.qualityPref || 'lossless', st.priority);
+	const tracks = options.diversify || options.forceRefresh ? diversifyAndFreshSort(sorted) : sorted;
 	const hasMore = activeProviders.some((p) => p.config.supportsPagination) && tracks.length >= 6;
 	const bundle: SearchResultBundle = {
 		tracks,
@@ -954,13 +1092,39 @@ export async function fetchTrendingFeed(
 	qualityPref: QualityPreference = 'lossless',
 	signal?: AbortSignal
 ): Promise<SearchResultBundle> {
-	return searchAcrossProviders('synthwave electronic ambient', {
-		providerIds: ['audius', 'hearthis', 'itunes', 'archive-flac', 'musopen-flac', 'podcasts-mixes'],
-		page,
-		forceRefresh,
-		qualityPref,
-		signal,
-	});
+	const cycle = nextFeedCycle(forceRefresh);
+	const rotatedQuery = TRENDING_ROTATION_QUERIES[(cycle + page - 1) % TRENDING_ROTATION_QUERIES.length];
+	const rotatedPage = page + (cycle % 3);
+
+	const [trendRes, queryRes] = await Promise.all([
+		searchAcrossProviders(rotatedQuery, {
+			providerIds: ['audius', 'hearthis'],
+			page: rotatedPage,
+			forceRefresh,
+			useTrendingEndpoints: true,
+			diversify: true,
+			qualityPref,
+			signal,
+		}),
+		searchAcrossProviders(rotatedQuery, {
+			providerIds: ['audius', 'hearthis', 'itunes', 'archive-flac', 'musopen-flac', 'podcasts-mixes'],
+			page: rotatedPage,
+			forceRefresh,
+			diversify: true,
+			qualityPref,
+			signal,
+		}),
+	]);
+
+	const st = loadRawProviderState();
+	const merged = sortAndDedupeByBitrate([...trendRes.tracks, ...queryRes.tracks], qualityPref, st.priority);
+	return {
+		tracks: diversifyAndFreshSort(merged),
+		health: queryRes.health.length > 0 ? queryRes.health : trendRes.health,
+		fromCache: trendRes.fromCache && queryRes.fromCache,
+		hasMore: trendRes.hasMore || queryRes.hasMore,
+		updatedAt: Date.now(),
+	};
 }
 
 export async function fetchGlobalRadioByCategory(
@@ -987,10 +1151,12 @@ export async function fetchGlobalRadioByCategory(
 
 	const TAG_MAP: Record<Exclude<RadioCategory, 'all' | 'saved'>, string> = {
 		electronic: 'electronic',
+		dance: 'dance',
 		lofi: 'chillout',
 		hiphop: 'hiphop',
 		rock: 'rock',
 		pop: 'pop',
+		indie: 'indie',
 		synthwave: 'synthwave',
 		jazz: 'jazz',
 		ambient: 'ambient',

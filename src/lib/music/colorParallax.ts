@@ -12,6 +12,10 @@ const DEFAULT_PALETTE: DominantPalette = {
 	c3: '112, 214, 178',
 };
 
+const isMobileTouch = () =>
+	typeof window !== 'undefined' &&
+	(window.matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+
 function hashSeedPalette(seed: string): DominantPalette {
 	let h = 2166136261;
 	for (let i = 0; i < seed.length; i += 1) {
@@ -105,16 +109,21 @@ export async function extractDominantColors(imageUrl: string, seed = ''): Promis
 					: hashSeedPalette(seed || imageUrl);
 
 				cacheSet(cacheKey, pal, TTL_META_MS);
+				canvas.width = 0;
+				canvas.height = 0;
+				img.src = '';
 				resolve(pal);
 			} catch (_) {
 				const fallback = hashSeedPalette(seed || imageUrl);
 				cacheSet(cacheKey, fallback, TTL_META_MS);
+				img.src = '';
 				resolve(fallback);
 			}
 		};
 
 		img.onerror = () => {
 			clearTimeout(timer);
+			img.src = '';
 			resolve(hashSeedPalette(seed || imageUrl));
 		};
 
@@ -123,19 +132,30 @@ export async function extractDominantColors(imageUrl: string, seed = ''): Promis
 }
 
 let activeLayerIndex = 0;
+let lastBeatTs = 0;
 
 export async function applyDynamicBackdrop(root: HTMLElement, coverUrl: string, seed = ''): Promise<DominantPalette> {
 	const layerA = root.querySelector('#sb-bg-a') as HTMLElement | null;
 	const layerB = root.querySelector('#sb-bg-b') as HTMLElement | null;
-	const nextLayer = activeLayerIndex === 0 ? layerB : layerA;
-	const prevLayer = activeLayerIndex === 0 ? layerA : layerB;
 
-	if (coverUrl && nextLayer) {
-		const safeUrl = coverUrl.replace(/"/g, '\\"');
-		nextLayer.style.backgroundImage = `url("${safeUrl}")`;
-		nextLayer.classList.add('is-active');
-		prevLayer?.classList.remove('is-active');
-		activeLayerIndex = activeLayerIndex === 0 ? 1 : 0;
+	if (isMobileTouch()) {
+		if (coverUrl && layerA) {
+			const safeUrl = coverUrl.replace(/"/g, '\\"');
+			layerA.style.backgroundImage = `url("${safeUrl}")`;
+			layerA.classList.add('is-active');
+		}
+		layerB?.classList.remove('is-active');
+	} else {
+		const nextLayer = activeLayerIndex === 0 ? layerB : layerA;
+		const prevLayer = activeLayerIndex === 0 ? layerA : layerB;
+
+		if (coverUrl && nextLayer) {
+			const safeUrl = coverUrl.replace(/"/g, '\\"');
+			nextLayer.style.backgroundImage = `url("${safeUrl}")`;
+			nextLayer.classList.add('is-active');
+			prevLayer?.classList.remove('is-active');
+			activeLayerIndex = activeLayerIndex === 0 ? 1 : 0;
+		}
 	}
 
 	const palette = await extractDominantColors(coverUrl, seed);
@@ -146,10 +166,13 @@ export async function applyDynamicBackdrop(root: HTMLElement, coverUrl: string, 
 }
 
 export function setBackgroundBeatLevel(root: HTMLElement, level: number, bgAnimEnabled: boolean): void {
-	if (!bgAnimEnabled) {
+	if (isMobileTouch() || !bgAnimEnabled) {
 		root.style.setProperty('--sb-beat', '0');
 		return;
 	}
+	const now = performance.now();
+	if (now - lastBeatTs < 50 && level > 0.01) return;
+	lastBeatTs = now;
 	root.style.setProperty('--sb-beat', Math.max(0, Math.min(1, level)).toFixed(3));
 }
 
@@ -158,6 +181,7 @@ export function initParallaxEngine(
 	isParallaxEnabled: () => boolean,
 	isBgAnimEnabled: () => boolean
 ): () => void {
+	const mobile = isMobileTouch();
 	const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	let targetX = 0;
 	let targetY = 0;
@@ -166,21 +190,40 @@ export function initParallaxEngine(
 	let rafId = 0;
 
 	const syncAnimAttr = () => {
-		root.dataset.sbBgAnim = !reduced && isBgAnimEnabled() ? 'on' : 'off';
+		root.dataset.sbBgAnim = !mobile && !reduced && isBgAnimEnabled() ? 'on' : 'off';
 	};
 	syncAnimAttr();
 
+	if (mobile || reduced) {
+		root.style.setProperty('--sb-px', '0px');
+		root.style.setProperty('--sb-py', '0px');
+		root.style.setProperty('--sb-sy', '0px');
+		return () => {};
+	}
+
+	const startTick = () => {
+		if (!rafId && !document.hidden) {
+			rafId = requestAnimationFrame(tick);
+		}
+	};
+
 	const onMouseMove = (e: MouseEvent) => {
-		if (reduced || !isParallaxEnabled()) return;
+		syncAnimAttr();
+		if (!isParallaxEnabled()) {
+			root.style.setProperty('--sb-px', '0px');
+			root.style.setProperty('--sb-py', '0px');
+			return;
+		}
 		const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
 		const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
 		targetX = nx * 18;
 		targetY = ny * 14;
+		startTick();
 	};
 
 	const scrollEl = root.querySelector('#sb-center-scroll') as HTMLElement | null;
 	const onScroll = () => {
-		if (!scrollEl || reduced || !isParallaxEnabled()) {
+		if (!scrollEl || !isParallaxEnabled()) {
 			root.style.setProperty('--sb-sy', '0px');
 			return;
 		}
@@ -189,7 +232,7 @@ export function initParallaxEngine(
 	};
 
 	const onCardMove = (e: PointerEvent) => {
-		if (reduced || !isParallaxEnabled()) return;
+		if (!isParallaxEnabled()) return;
 		const card = (e.target as Element | null)?.closest('.sb-tilt') as HTMLElement | null;
 		if (!card) return;
 		const rect = card.getBoundingClientRect();
@@ -208,28 +251,39 @@ export function initParallaxEngine(
 	};
 
 	const tick = () => {
-		syncAnimAttr();
-		if (!reduced && isParallaxEnabled()) {
-			curX += (targetX - curX) * 0.08;
-			curY += (targetY - curY) * 0.08;
-			root.style.setProperty('--sb-px', `${curX.toFixed(2)}px`);
-			root.style.setProperty('--sb-py', `${curY.toFixed(2)}px`);
-		} else {
-			root.style.setProperty('--sb-px', '0px');
-			root.style.setProperty('--sb-py', '0px');
+		if (document.hidden || !isParallaxEnabled()) {
+			rafId = 0;
+			return;
+		}
+		curX += (targetX - curX) * 0.08;
+		curY += (targetY - curY) * 0.08;
+		root.style.setProperty('--sb-px', `${curX.toFixed(2)}px`);
+		root.style.setProperty('--sb-py', `${curY.toFixed(2)}px`);
+		if (Math.abs(targetX - curX) < 0.08 && Math.abs(targetY - curY) < 0.08) {
+			rafId = 0;
+			return;
 		}
 		rafId = requestAnimationFrame(tick);
 	};
 
+	const onVisibility = () => {
+		syncAnimAttr();
+		if (document.hidden && rafId) {
+			cancelAnimationFrame(rafId);
+			rafId = 0;
+		}
+	};
+
 	window.addEventListener('mousemove', onMouseMove, { passive: true });
+	document.addEventListener('visibilitychange', onVisibility);
 	scrollEl?.addEventListener('scroll', onScroll, { passive: true });
 	root.addEventListener('pointermove', onCardMove, { passive: true });
 	root.addEventListener('pointerout', onCardLeave, { passive: true });
-	rafId = requestAnimationFrame(tick);
 
 	return () => {
-		cancelAnimationFrame(rafId);
+		if (rafId) cancelAnimationFrame(rafId);
 		window.removeEventListener('mousemove', onMouseMove);
+		document.removeEventListener('visibilitychange', onVisibility);
 		scrollEl?.removeEventListener('scroll', onScroll);
 		root.removeEventListener('pointermove', onCardMove);
 		root.removeEventListener('pointerout', onCardLeave);

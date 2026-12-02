@@ -43,6 +43,21 @@ export default defineConfig({
 				{
 					tag: 'link',
 					attrs: {
+						rel: 'apple-touch-icon',
+						sizes: '180x180',
+						href: '/apple-touch-icon.png',
+					},
+				},
+				{
+					tag: 'meta',
+					attrs: {
+						name: 'theme-color',
+						content: '#141838',
+					},
+				},
+				{
+					tag: 'link',
+					attrs: {
 						rel: 'preconnect',
 						href: 'https://fonts.googleapis.com',
 					},

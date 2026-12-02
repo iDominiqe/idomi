@@ -7,15 +7,26 @@ export type SearchFilterKind = 'all' | 'tracks' | 'artists' | 'radio' | 'hires';
 export type RadioCategory =
 	| 'all'
 	| 'electronic'
+	| 'dance'
 	| 'lofi'
 	| 'hiphop'
 	| 'rock'
 	| 'pop'
+	| 'indie'
 	| 'synthwave'
 	| 'jazz'
 	| 'ambient'
 	| 'news'
 	| 'saved';
+
+export interface MusicCategoryPreset {
+	id: string;
+	label: string;
+	emoji: string;
+	query: string;
+	color: string;
+	providerIds?: string[];
+}
 
 export interface MusicTrack {
 	id: string;

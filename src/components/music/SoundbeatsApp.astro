@@ -30,6 +30,7 @@ const T = {
 		about: 'About',
 		settings: 'Settings',
 		verified: 'Verified Artist',
+		tagsTitle: 'Tags',
 		recommended: 'Recommended',
 		topArtists: 'Top Artists',
 		seeMore: 'See more',
@@ -63,6 +64,7 @@ const T = {
 		about: 'Despre',
 		settings: 'Setări',
 		verified: 'Artist Verificat',
+		tagsTitle: 'Genuri',
 		recommended: 'Recomandat',
 		topArtists: 'Artiști de Top',
 		seeMore: 'Mai mult',
@@ -96,6 +98,7 @@ const T = {
 		about: 'О движке',
 		settings: 'Настройки',
 		verified: 'Подтверждённый артист',
+		tagsTitle: 'Жанры',
 		recommended: 'Рекомендации',
 		topArtists: 'Топ-артисты',
 		seeMore: 'Ещё',
@@ -121,9 +124,9 @@ const T = {
 	</div>
 
 	<!-- Dual Audio Elements: CORS WebAudio Path + Non-CORS Direct Failover Path + Preloader -->
-	<audio id="sb-audio-main" crossorigin="anonymous" preload="auto"></audio>
-	<audio id="sb-audio-direct" preload="auto"></audio>
-	<audio id="sb-audio-preload" preload="auto" aria-hidden="true"></audio>
+	<audio id="sb-audio-main" crossorigin="anonymous" preload="metadata"></audio>
+	<audio id="sb-audio-direct" preload="none"></audio>
+	<audio id="sb-audio-preload" preload="none" aria-hidden="true"></audio>
 	<input id="sb-local-files" type="file" accept="audio/*" multiple hidden />
 	<input id="sb-import-file" type="file" accept=".json,application/json" hidden />
 
@@ -392,14 +395,18 @@ const T = {
 			</div>
 		</section>
 
-		<!-- 3. Right Sidebar / Drawer: Recommended + Top Artists + Synced Lyrics -->
+		<!-- 3. Right Sidebar / Drawer: Genre Tags + Recommended + Top Artists + Synced Lyrics -->
 		<aside id="sb-right" class="sb-right" aria-label="Recommendations and lyrics">
 			<div class="sb-right-head">
+				<h2 class="sb-right-title">{T.tagsTitle}</h2>
+				<button type="button" id="sb-close-right" class="sb-drawer-close" aria-label="Close panel">✕</button>
+			</div>
+
+			<div id="sb-right-tags" class="sb-right-tags"></div>
+
+			<div class="sb-right-head" style="margin-top:2px;">
 				<h2 class="sb-right-title">{T.recommended}</h2>
-				<div style="display:flex;align-items:center;gap:6px;">
-					<button type="button" id="sb-rec-more" class="sb-see-more">{T.seeMore}</button>
-					<button type="button" id="sb-close-right" class="sb-drawer-close" aria-label="Close panel">✕</button>
-				</div>
+				<button type="button" id="sb-rec-more" class="sb-see-more">{T.seeMore}</button>
 			</div>
 
 			<div class="sb-rec-card sb-tilt">

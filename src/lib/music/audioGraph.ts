@@ -61,6 +61,15 @@ export function createAudioGraph(
 	let trackPeaks: number[] = buildTrackPeaks('Soundbeats', 72);
 	let peakCaps: number[] = new Array(48).fill(0);
 	let rafId = 0;
+	let lastDrawTs = 0;
+	let cachedW = 0;
+	let cachedH = 0;
+	let cachedSpecGrad: CanvasGradient | null = null;
+	let cachedSpecGradH = 0;
+	const isMobileTouch =
+		typeof window !== 'undefined' &&
+		(window.matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+	const dpr = isMobileTouch ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 
 	const activeAudio = (): HTMLAudioElement => (usingCors ? corsAudio : directAudio);
 
@@ -114,15 +123,32 @@ export function createAudioGraph(
 
 	const resizeVisCanvas = () => {
 		if (!visCanvas) return;
-		const rect = visCanvas.getBoundingClientRect();
-		const dpr = Math.min(window.devicePixelRatio || 1, 2);
-		const w = Math.max(160, Math.round(rect.width * dpr));
-		const h = Math.max(36, Math.round(rect.height * dpr));
+		if (cachedW === 0 || cachedH === 0) {
+			const rect = visCanvas.getBoundingClientRect();
+			cachedW = rect.width;
+			cachedH = rect.height;
+		}
+		const w = Math.max(160, Math.round(cachedW * dpr));
+		const h = Math.max(36, Math.round(cachedH * dpr));
 		if (visCanvas.width !== w || visCanvas.height !== h) {
 			visCanvas.width = w;
 			visCanvas.height = h;
+			cachedSpecGrad = null;
 		}
 	};
+
+	let resizeObs: ResizeObserver | null = null;
+	if (visCanvas && typeof ResizeObserver !== 'undefined') {
+		resizeObs = new ResizeObserver((entries) => {
+			for (const entry of entries) {
+				if (entry.contentRect.width > 0) {
+					cachedW = entry.contentRect.width;
+					cachedH = entry.contentRect.height || 36;
+				}
+			}
+		});
+		resizeObs.observe(visCanvas);
+	}
 
 	const stopLoop = () => {
 		if (rafId) {
@@ -132,11 +158,17 @@ export function createAudioGraph(
 		onBeatLevel(0);
 	};
 
-	const drawFrame = () => {
-		if (!visCanvas || visMode === 'classic' || visMode === 'off') {
+	const drawFrame = (now = performance.now()) => {
+		if (document.hidden || !visCanvas || visMode === 'classic' || visMode === 'off') {
 			stopLoop();
 			return;
 		}
+
+		if (isMobileTouch && isPlaying && now - lastDrawTs < 36) {
+			rafId = requestAnimationFrame(drawFrame);
+			return;
+		}
+		lastDrawTs = now;
 
 		resizeVisCanvas();
 		const c = visCanvas.getContext('2d');
@@ -207,6 +239,12 @@ export function createAudioGraph(
 			const gap = Math.max(2, w * 0.0045);
 			const barW = Math.max(2, (w - gap * (bars - 1)) / bars);
 
+			if (!cachedSpecGrad || cachedSpecGradH !== h) {
+				cachedSpecGrad = c.createLinearGradient(0, h, 0, 0);
+				cachedSpecGrad.addColorStop(0, '#38bdf8');
+				cachedSpecGrad.addColorStop(1, '#6ee7b7');
+				cachedSpecGradH = h;
+			}
 			for (let i = 0; i < bars; i += 1) {
 				let amp = trackPeaks[i % trackPeaks.length] * 0.25;
 				if (freqData && isPlaying && usingCors) {
@@ -219,10 +257,7 @@ export function createAudioGraph(
 				else peakCaps[i] = Math.max(barH, peakCaps[i] - 0.8);
 
 				const x = i * (barW + gap);
-				const grad = c.createLinearGradient(0, h, 0, h - barH);
-				grad.addColorStop(0, '#38bdf8');
-				grad.addColorStop(1, '#6ee7b7');
-				c.fillStyle = grad;
+				c.fillStyle = cachedSpecGrad;
 				c.fillRect(x, h - barH, barW, barH);
 
 				c.fillStyle = '#ffffff';
@@ -264,7 +299,7 @@ export function createAudioGraph(
 	};
 
 	const triggerRender = () => {
-		if (visMode === 'classic' || visMode === 'off') {
+		if (document.hidden || visMode === 'classic' || visMode === 'off') {
 			stopLoop();
 			return;
 		}
@@ -272,6 +307,12 @@ export function createAudioGraph(
 			rafId = requestAnimationFrame(drawFrame);
 		}
 	};
+
+	const onVisibility = () => {
+		if (document.hidden) stopLoop();
+		else if (isPlaying) triggerRender();
+	};
+	document.addEventListener('visibilitychange', onVisibility);
 
 	// Click or drag to seek directly on visualizer canvas
 	if (visCanvas) {
@@ -337,6 +378,8 @@ export function createAudioGraph(
 		},
 		destroy() {
 			stopLoop();
+			resizeObs?.disconnect();
+			document.removeEventListener('visibilitychange', onVisibility);
 			if (ctx) ctx.close().catch(() => {});
 		},
 	};
