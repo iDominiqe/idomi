@@ -18,6 +18,7 @@ const dockCopy = {
 		home: 'Home',
 		projects: 'Projects',
 		music: 'Soundbeats Music',
+		trailers: 'Movie Trailers',
 		calculator: 'Calculator',
 		about: 'About & Bio',
 		system: 'About Your System',
@@ -31,6 +32,7 @@ const dockCopy = {
 		home: 'Acasă',
 		projects: 'Proiecte',
 		music: 'Muzică Soundbeats',
+		trailers: 'Trailere Filme',
 		calculator: 'Calculator',
 		about: 'Despre Mine',
 		system: 'Despre Sistem',
@@ -44,6 +46,7 @@ const dockCopy = {
 		home: 'Главная',
 		projects: 'Проекты',
 		music: 'Музыка Soundbeats',
+		trailers: 'Трейлеры фильмов',
 		calculator: 'Калькулятор',
 		about: 'Обо мне',
 		system: 'О вашей системе',
@@ -220,6 +223,17 @@ const isThemes = stripped.startsWith('/guides/themes');
 					<path d="M9 18V5l12-2v13" />
 					<circle cx="6" cy="18" r="3" />
 					<circle cx="18" cy="16" r="3" />
+				</svg>
+			</a>
+			<a href={`${prefix}/trailers/`} class="vsl-dock-btn" data-tip={dockCopy.trailers} aria-label={dockCopy.trailers}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<rect x="2" y="4" width="20" height="16" rx="2.5" />
+					<line x1="7" y1="4" x2="7" y2="20" />
+					<line x1="17" y1="4" x2="17" y2="20" />
+					<line x1="2" y1="9" x2="7" y2="9" />
+					<line x1="2" y1="15" x2="7" y2="15" />
+					<line x1="17" y1="9" x2="22" y2="9" />
+					<line x1="17" y1="15" x2="22" y2="15" />
 				</svg>
 			</a>
 			<a href={`${prefix}/calculator/`} class={`vsl-dock-btn ${isCalculator ? 'is-active' : ''}`} data-tip={dockCopy.calculator} aria-label={dockCopy.calculator}>

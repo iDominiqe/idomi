@@ -1,0 +1,278 @@
+---
+import '../../styles/trailers.css';
+
+interface Props {
+	lang?: 'en' | 'ro' | 'ru';
+}
+
+const { lang = 'en' } = Astro.props;
+const prefix = lang === 'ro' ? '/ro' : lang === 'ru' ? '/ru' : '';
+
+const T = {
+	en: {
+		hubBack: '← Hub',
+		searchPh: 'Search movies & trailers...',
+		movies: 'Movies',
+		series: 'TV Series',
+		animation: 'Animation',
+		scifi: 'Sci-Fi',
+		action: 'Action',
+		mystery: 'Mystery',
+		more: 'More',
+		refresh: 'Refresh',
+		newTrailer: '🔥 New Trailer',
+		continueWatching: 'Continue Watching',
+		nowTrending: '🔥 Now Trending',
+		watch: 'Watch',
+		download: 'Download',
+		save: 'Save',
+		youMightLike: 'You might like',
+		seeAll: 'All trailers',
+		loadMore: 'Load more trailers',
+		mobHome: 'Explore',
+		mobSaved: 'Saved',
+		mobDl: 'MP4/M4V',
+		mobHistory: 'History',
+		mobHub: 'Site',
+	},
+	ro: {
+		hubBack: '← Hub',
+		searchPh: 'Caută filme & trailere...',
+		movies: 'Filme',
+		series: 'Seriale TV',
+		animation: 'Animație',
+		scifi: 'Sci-Fi',
+		action: 'Acțiune',
+		mystery: 'Mister',
+		more: 'Mai mult',
+		refresh: 'Actualizează',
+		newTrailer: '🔥 Trailere Noi',
+		continueWatching: 'Continuă Vizionarea',
+		nowTrending: '🔥 În Tendințe',
+		watch: 'Vizionează',
+		download: 'Descarcă',
+		save: 'Salvează',
+		youMightLike: 'Ți-ar putea plăcea',
+		seeAll: 'Toate',
+		loadMore: 'Încarcă mai multe',
+		mobHome: 'Explorează',
+		mobSaved: 'Salvate',
+		mobDl: 'Direct HD',
+		mobHistory: 'Istoric',
+		mobHub: 'Site',
+	},
+	ru: {
+		hubBack: '← На сайт',
+		searchPh: 'Поиск фильмов и трейлеров...',
+		movies: 'Фильмы',
+		series: 'Сериалы',
+		animation: 'Мультфильмы',
+		scifi: 'Фантастика',
+		action: 'Боевики',
+		mystery: 'Детектив',
+		more: 'Ещё',
+		refresh: 'Обновить',
+		newTrailer: '🔥 Новые трейлеры',
+		continueWatching: 'Продолжить просмотр',
+		nowTrending: '🔥 В тренде сейчас',
+		watch: 'Смотреть',
+		download: 'Скачать',
+		save: 'В список',
+		youMightLike: 'Вам может понравиться',
+		seeAll: 'Все трейлеры',
+		loadMore: 'Загрузить ещё трейлеры',
+		mobHome: 'Обзор',
+		mobSaved: 'Избранное',
+		mobDl: 'Скачать HD',
+		mobHistory: 'История',
+		mobHub: 'Сайт',
+	},
+}[lang];
+---
+
+<div class="tr-page" data-tr-root data-tr-lang={lang}>
+	<!-- Ambient Dynamic Backdrop -->
+	<div class="tr-bg-stage" aria-hidden="true">
+		<div id="tr-bg-a" class="tr-bg-cover"></div>
+		<div class="tr-bg-scrim"></div>
+	</div>
+
+	<div class="tr-stage">
+		<!-- Detached VisionOS Floating Left Pill Rail -->
+		<aside class="tr-float-rail" aria-label="Trailers quick actions">
+			<button type="button" class="tr-rail-btn is-active" data-tr-mode="home" title={T.mobHome} aria-label={T.mobHome}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+			</button>
+			<button type="button" class="tr-rail-btn" data-tr-mode="watchlist" title={T.mobSaved} aria-label={T.mobSaved}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+			</button>
+			<button type="button" class="tr-rail-btn" data-tr-mode="downloads" title={T.mobDl} aria-label={T.mobDl}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+			</button>
+			<button type="button" class="tr-rail-btn" data-tr-mode="history" title={T.mobHistory} aria-label={T.mobHistory}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+			</button>
+			<a href={`${prefix}/music/`} class="tr-rail-btn" title="Soundbeats Music" aria-label="Soundbeats Music">
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+			</a>
+			<a href={`${prefix}/`} class="tr-rail-btn" title={T.hubBack} aria-label={T.hubBack}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+			</a>
+		</aside>
+
+		<!-- Main VisionOS Frosted Window -->
+		<main class="tr-window" aria-label="Movie Trailers Theater">
+			<!-- Top Glass Header -->
+			<header class="tr-topbar">
+				<div class="tr-search-wrap">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+						<circle cx="11" cy="11" r="8" />
+						<line x1="21" y1="21" x2="16.65" y2="16.65" />
+					</svg>
+					<input id="tr-search-input" type="search" placeholder={T.searchPh} aria-label={T.searchPh} autocomplete="off" />
+				</div>
+
+				<nav class="tr-cats-nav" aria-label="Trailer categories">
+					<button type="button" class="tr-cat-tab is-active" data-tr-cat="movies">{T.movies}</button>
+					<button type="button" class="tr-cat-tab" data-tr-cat="series">{T.series}</button>
+					<button type="button" class="tr-cat-tab" data-tr-cat="animation">{T.animation}</button>
+					<button type="button" class="tr-cat-tab" data-tr-cat="scifi">{T.scifi}</button>
+					<button type="button" class="tr-cat-tab" data-tr-cat="action">{T.action}</button>
+					<button type="button" class="tr-cat-tab" data-tr-cat="mystery">{T.mystery}</button>
+					<button type="button" class="tr-cat-tab" data-tr-cat="more">{T.more}</button>
+				</nav>
+
+				<div class="tr-top-actions">
+					<button type="button" id="tr-refresh-btn" class="tr-icon-pill">
+						<span class="tr-spin-ico">↻</span>
+						<span>{T.refresh}</span>
+					</button>
+					<div class="tr-lang-pills" aria-label="Language">
+						<a href="/trailers/" class={lang === 'en' ? 'is-active' : ''}>EN</a>
+						<a href="/ro/trailers/" class={lang === 'ro' ? 'is-active' : ''}>RO</a>
+						<a href="/ru/trailers/" class={lang === 'ru' ? 'is-active' : ''}>RU</a>
+					</div>
+					<a href={`${prefix}/`} class="tr-icon-pill">{T.hubBack}</a>
+				</div>
+			</header>
+
+			<!-- Two-Column Frosted Stage -->
+			<div class="tr-body">
+				<!-- Left Column: New Trailers + Continue Watching -->
+				<aside class="tr-left-col" aria-label="New and recent trailers">
+					<section class="tr-glass-box">
+						<div class="tr-box-head">
+							<h2 class="tr-box-title">{T.newTrailer}</h2>
+							<button type="button" id="tr-sort-btn" class="tr-sort-btn">Today ▾</button>
+						</div>
+						<div id="tr-new-list" class="tr-new-list"></div>
+					</section>
+
+					<section class="tr-glass-box">
+						<div class="tr-box-head">
+							<h2 class="tr-box-title">{T.continueWatching}</h2>
+							<button type="button" id="tr-clear-hist" class="tr-sort-btn" style="opacity:0.75;">✕</button>
+						</div>
+						<div id="tr-cont-list" class="tr-cont-list"></div>
+					</section>
+				</aside>
+
+				<!-- Right Main Stage: Featured Hero Carousel + You Might Like Poster Grid -->
+				<section class="tr-main-col" aria-label="Featured trailers and catalog">
+					<article id="tr-hero" class="tr-hero">
+						<img id="tr-hero-img" class="tr-hero-img" src="" alt="" />
+						<div class="tr-hero-scrim"></div>
+						<div class="tr-hero-content">
+							<div id="tr-hero-pills" class="tr-hero-pills">
+								<span class="tr-pill-badge is-hot">{T.nowTrending}</span>
+							</div>
+							<h1 id="tr-hero-title" class="tr-hero-title">Spider-Man: Across the Spider-Verse</h1>
+							<p id="tr-hero-desc" class="tr-hero-desc"></p>
+						</div>
+						<div class="tr-hero-footer">
+							<div class="tr-hero-actions">
+								<button type="button" id="tr-hero-watch" class="tr-btn-watch">
+									<span>▶</span>
+									<span>{T.watch}</span>
+								</button>
+								<button type="button" id="tr-hero-dl" class="tr-btn-glass">
+									<span>⬇</span>
+									<span id="tr-hero-dl-lbl">{T.download}</span>
+								</button>
+								<button type="button" id="tr-hero-save" class="tr-btn-glass" title={T.save}>♡</button>
+							</div>
+							<div class="tr-hero-arrows">
+								<button type="button" id="tr-hero-prev" class="tr-arrow-btn" aria-label="Previous featured">‹</button>
+								<button type="button" id="tr-hero-next" class="tr-arrow-btn" aria-label="Next featured">›</button>
+							</div>
+						</div>
+					</article>
+
+					<div class="tr-sec-head">
+						<h2 id="tr-grid-heading" class="tr-sec-title">{T.youMightLike}</h2>
+						<div class="tr-sec-right">
+							<span id="tr-updated-lbl">Live API</span>
+							<button type="button" id="tr-see-all" class="tr-sort-btn">{T.seeAll}</button>
+						</div>
+					</div>
+
+					<div id="tr-poster-grid" class="tr-poster-grid"></div>
+
+					<div id="tr-load-more-wrap" class="tr-load-more-wrap">
+						<button type="button" id="tr-load-more-btn" class="tr-btn-glass">{T.loadMore}</button>
+					</div>
+				</section>
+			</div>
+		</main>
+	</div>
+
+	<!-- Cinema Video Player Modal -->
+	<div id="tr-modal-backdrop" class="tr-modal-backdrop" role="dialog" aria-modal="true" aria-label="Trailer theater player" hidden>
+		<div class="tr-modal">
+			<div class="tr-modal-head">
+				<h3 id="tr-modal-title" class="tr-modal-title">Trailer</h3>
+				<button type="button" id="tr-modal-close" class="tr-arrow-btn" aria-label="Close trailer">✕</button>
+			</div>
+			<div id="tr-player-frame" class="tr-player-frame"></div>
+			<div class="tr-modal-meta">
+				<div>
+					<div id="tr-modal-badges" class="tr-hero-pills" style="margin-bottom:6px;"></div>
+					<p id="tr-modal-desc" class="tr-modal-desc"></p>
+				</div>
+				<div class="tr-modal-btns">
+					<button type="button" id="tr-modal-save" class="tr-btn-glass">♡ {T.save}</button>
+					<a id="tr-modal-dl" class="tr-btn-glass" href="#" target="_blank" rel="noopener noreferrer" download>⬇ {T.download}</a>
+					<a id="tr-modal-src" class="tr-btn-glass" href="#" target="_blank" rel="noopener noreferrer">↗ Source</a>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- Mobile Bottom Bar (<= 768px) -->
+	<nav class="tr-mobile-nav" aria-label="Mobile trailer navigation">
+		<button type="button" class="tr-mob-btn is-active" data-tr-mode="home"><span>🎬</span><span>{T.mobHome}</span></button>
+		<button type="button" class="tr-mob-btn" data-tr-mode="watchlist"><span>♥</span><span>{T.mobSaved}</span></button>
+		<button type="button" class="tr-mob-btn" data-tr-mode="downloads"><span>⬇</span><span>{T.mobDl}</span></button>
+		<button type="button" class="tr-mob-btn" data-tr-mode="history"><span>🕘</span><span>{T.mobHistory}</span></button>
+		<a href={`${prefix}/`} class="tr-mob-btn"><span>❖</span><span>{T.mobHub}</span></a>
+	</nav>
+
+	<div id="tr-toast-wrap" class="tr-toast-wrap" aria-live="polite"></div>
+</div>
+
+<script>
+	import { mountTrailersHub } from '../../lib/trailers/controller';
+
+	const boot = () => {
+		document.querySelectorAll('[data-tr-root]').forEach((el) => {
+			if (el instanceof HTMLElement) mountTrailersHub(el);
+		});
+	};
+
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', boot);
+	} else {
+		boot();
+	}
+	document.addEventListener('astro:page-load', boot);
+</script>

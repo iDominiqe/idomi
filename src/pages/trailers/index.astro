@@ -1,0 +1,21 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import TrailersApp from '../../components/trailers/TrailersApp.astro';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Movie Trailers — VisionOS Cinema Hub | iDominiqe</title>
+		<meta name="description" content="Apple VisionOS frosted glass movie & series trailers hub powered by live KinoCheck HD and Apple Top Movies streams." />
+		<link id="cat-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+		<meta name="theme-color" content="#141838" />
+		<ClientRouter />
+	</head>
+	<body>
+		<TrailersApp lang="en" />
+	</body>
+</html>
