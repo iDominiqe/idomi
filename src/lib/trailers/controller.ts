@@ -1,4 +1,5 @@
 import { INITIAL_TRAILERS_SEED, fetchTrailersBundle } from './api';
+import { mountBufferOverlay, type BufferOverlayController } from './bufferOverlay';
 import { mountPersonalPlayer } from './personalPlayer';
 import type { HubSection, TrailerCategory, TrailerItem, TrailerSort, TrailersPrefs } from './types';
 
@@ -139,6 +140,8 @@ export function mountTrailersHub(root: HTMLElement): void {
 
 	let activeModalItem: TrailerItem | null = null;
 	let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+	let modalBufOverlay: BufferOverlayController | null = null;
+	let modalIframeTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const showToast = (msg: string) => {
 		if (!toastWrap) return;
@@ -485,6 +488,12 @@ export function mountTrailersHub(root: HTMLElement): void {
 			}
 		}
 
+		if (modalIframeTimer) {
+			clearTimeout(modalIframeTimer);
+			modalIframeTimer = null;
+		}
+		modalBufOverlay?.destroy();
+		modalBufOverlay = null;
 		playerFrame.replaceChildren();
 		if (item.videoUrl && !item.youtubeId) {
 			const vid = document.createElement('video');
@@ -499,6 +508,12 @@ export function mountTrailersHub(root: HTMLElement): void {
 				}
 			});
 			playerFrame.appendChild(vid);
+			modalBufOverlay = mountBufferOverlay(playerFrame, lang);
+			modalBufOverlay.bindVideoEvents(vid);
+			modalBufOverlay.show(
+				lang === 'ru' ? 'Буферизация видео...' : lang === 'ro' ? 'Buffering video...' : 'Buffering video...',
+				14
+			);
 		} else if (item.youtubeId) {
 			const ifr = document.createElement('iframe');
 			ifr.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.youtubeId)}?autoplay=1&rel=0`;
@@ -506,6 +521,27 @@ export function mountTrailersHub(root: HTMLElement): void {
 			ifr.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen';
 			ifr.allowFullscreen = true;
 			playerFrame.appendChild(ifr);
+			modalBufOverlay = mountBufferOverlay(playerFrame, lang);
+			modalBufOverlay.show(
+				lang === 'ru' ? 'Загрузка плеера...' : lang === 'ro' ? 'Încărcare player...' : 'Loading player...',
+				35
+			);
+			const activeOverlay = modalBufOverlay;
+			ifr.addEventListener(
+				'load',
+				() => {
+					if (modalIframeTimer) {
+						clearTimeout(modalIframeTimer);
+						modalIframeTimer = null;
+					}
+					activeOverlay.completeAndHide();
+				},
+				{ once: true }
+			);
+			modalIframeTimer = setTimeout(() => {
+				activeOverlay.completeAndHide();
+				modalIframeTimer = null;
+			}, 2200);
 		} else {
 			const card = document.createElement('div');
 			card.style.cssText =
@@ -533,6 +569,12 @@ export function mountTrailersHub(root: HTMLElement): void {
 	const closeModal = () => {
 		if (!modalBackdrop || !playerFrame) return;
 		modalBackdrop.hidden = true;
+		if (modalIframeTimer) {
+			clearTimeout(modalIframeTimer);
+			modalIframeTimer = null;
+		}
+		modalBufOverlay?.destroy();
+		modalBufOverlay = null;
 		const vid = playerFrame.querySelector('video');
 		if (vid) {
 			vid.pause();

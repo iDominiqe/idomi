@@ -55,6 +55,7 @@ const T = {
 		imdbBtn: 'IMDb',
 		jwBtn: 'JustWatch',
 		toPlayerBtn: '🧲 Send to My Player / Torrent',
+		torrServerBtn: '⚡ TorrServer (UDP Turbo)',
 	},
 	ro: {
 		hubBack: '← Hub',
@@ -102,6 +103,7 @@ const T = {
 		imdbBtn: 'IMDb',
 		jwBtn: 'JustWatch',
 		toPlayerBtn: '🧲 Deschide în Player / Torrent',
+		torrServerBtn: '⚡ TorrServer (UDP Turbo)',
 	},
 	ru: {
 		hubBack: '← На сайт',
@@ -149,6 +151,7 @@ const T = {
 		imdbBtn: 'IMDb',
 		jwBtn: 'JustWatch',
 		toPlayerBtn: '🧲 В мой плеер / Torrent',
+		torrServerBtn: '⚡ TorrServer (UDP-турбо)',
 	},
 }[lang];
 ---
@@ -329,6 +332,7 @@ const T = {
 						<input id="tr-magnet-input" type="text" class="tr-input" placeholder={T.magnetPh} />
 						<div style="display:flex;flex-wrap:wrap;gap:8px;">
 							<button type="button" id="tr-magnet-play" class="tr-btn-watch" style="height:34px;padding:0 14px;font-size:0.76rem;">▶ {T.startStream}</button>
+							<button type="button" id="tr-torrserver-btn" class="tr-btn-glass" style="height:34px;padding:0 12px;font-size:0.74rem;">{T.torrServerBtn}</button>
 							<label class="tr-btn-glass" style="height:34px;padding:0 12px;font-size:0.74rem;cursor:pointer;">
 								<span>{T.torrentFileBtn}</span>
 								<input id="tr-torrent-file" type="file" accept=".torrent" hidden />
