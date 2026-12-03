@@ -1246,7 +1246,7 @@ body {
 	object-fit: cover;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 960px) {
 	.tr-player-studio {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -1446,22 +1446,31 @@ body {
 }
 
 @media (max-width: 768px) {
+	.tr-buf-overlay {
+		padding: 8px;
+	}
 	.tr-buf-card {
-		padding: 12px 16px;
-		gap: 6px;
-		border-radius: 18px;
+		padding: 8px 14px;
+		gap: 4px;
+		border-radius: 14px;
 	}
 	.tr-buf-ring-wrap {
-		width: 84px;
-		height: 84px;
+		width: 62px;
+		height: 62px;
 	}
 	.tr-buf-num {
-		font-size: 1.35rem;
+		font-size: 1.1rem;
+	}
+	.tr-buf-unit {
+		font-size: 0.66rem;
+	}
+	.tr-buf-bars {
+		height: 7px;
 	}
 	.tr-buf-stage {
-		font-size: 0.74rem;
+		font-size: 0.68rem;
 	}
 	.tr-buf-meta {
-		font-size: 0.62rem;
+		font-size: 0.58rem;
 	}
 }
