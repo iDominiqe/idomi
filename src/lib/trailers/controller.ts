@@ -1,5 +1,6 @@
 import { INITIAL_TRAILERS_SEED, fetchTrailersBundle } from './api';
-import type { TrailerCategory, TrailerItem, TrailerSort, TrailersPrefs } from './types';
+import { mountPersonalPlayer } from './personalPlayer';
+import type { HubSection, TrailerCategory, TrailerItem, TrailerSort, TrailersPrefs } from './types';
 
 const PREFS_KEY = 'tr_prefs_v1';
 
@@ -31,49 +32,56 @@ export function mountTrailersHub(root: HTMLElement): void {
 	const LABELS = {
 		en: {
 			sort: { today: 'Today ▾', popular: 'Popular ▾', newest: 'Newest ▾' },
-			trending: '🔥 Now Trending',
+			trending: '🔥 Upcoming & Trending',
+			released: '🍿 Released Catalog',
 			gridTitle: 'You might like',
+			catalogTitle: 'Movies & Series by Category',
 			watchlistTitle: 'Saved Watchlist',
 			downloadsTitle: 'Direct HD M4V Trailers',
 			historyTitle: 'Continue Watching',
 			savedToast: 'Added to Watchlist',
 			removedToast: 'Removed from Watchlist',
 			updated: 'Updated',
-			noResults: 'No matching trailers found — try another category or search.',
-			noMore: 'All loaded trailers displayed',
-			loadMore: 'Load more trailers',
+			noResults: 'No matching movies found — try another category or search.',
+			noMore: 'All loaded titles displayed',
+			loadMore: 'Load more titles',
 		},
 		ro: {
 			sort: { today: 'Azi ▾', popular: 'Populare ▾', newest: 'Noi ▾' },
-			trending: '🔥 În Tendințe',
+			trending: '🔥 Premiere & În Tendințe',
+			released: '🍿 Catalog Lansat',
 			gridTitle: 'Ți-ar putea plăcea',
+			catalogTitle: 'Filme și Seriale pe Categorii',
 			watchlistTitle: 'Lista Ta',
 			downloadsTitle: 'Trailere Direct HD M4V',
 			historyTitle: 'Continuă Vizionarea',
 			savedToast: 'Adăugat în listă',
 			removedToast: 'Eliminat din listă',
 			updated: 'Actualizat',
-			noResults: 'Niciun trailer găsit — încearcă altă categorie.',
-			noMore: 'Toate trailerele sunt afișate',
+			noResults: 'Niciun titlu găsit — încearcă altă categorie.',
+			noMore: 'Toate titlurile sunt afișate',
 			loadMore: 'Încarcă mai multe',
 		},
 		ru: {
 			sort: { today: 'Сегодня ▾', popular: 'Популярные ▾', newest: 'Новые ▾' },
-			trending: '🔥 В тренде сейчас',
+			trending: '🔥 Ожидаемые премьеры',
+			released: '🍿 Вышедшие фильмы и сериалы',
 			gridTitle: 'Вам может понравиться',
-			watchlistTitle: 'Избранные трейлеры',
+			catalogTitle: 'Фильмы и сериалы по категориям',
+			watchlistTitle: 'Избранное',
 			downloadsTitle: 'Трейлеры для скачивания (M4V)',
 			historyTitle: 'Продолжить просмотр',
 			savedToast: 'Добавлено в список',
 			removedToast: 'Удалено из списка',
 			updated: 'Обновлено',
 			noResults: 'Ничего не найдено — выберите другую категорию или запрос.',
-			noMore: 'Все загруженные трейлеры показаны',
-			loadMore: 'Загрузить ещё трейлеры',
+			noMore: 'Все загруженные позиции показаны',
+			loadMore: 'Загрузить ещё',
 		},
 	}[lang];
 
 	let prefs = loadPrefs();
+	let activeSection: HubSection = 'upcoming';
 	let category: TrailerCategory = 'movies';
 	let sort: TrailerSort = 'today';
 	let mode: 'home' | 'watchlist' | 'downloads' | 'history' = 'home';
@@ -88,6 +96,8 @@ export function mountTrailersHub(root: HTMLElement): void {
 
 	// DOM handles
 	const bgA = root.querySelector('#tr-bg-a') as HTMLElement | null;
+	const browseStage = root.querySelector('#tr-browse-stage') as HTMLElement | null;
+	const playerStudio = root.querySelector('#tr-player-studio') as HTMLElement | null;
 	const searchInput = root.querySelector('#tr-search-input') as HTMLInputElement | null;
 	const refreshBtn = root.querySelector('#tr-refresh-btn') as HTMLButtonElement | null;
 	const sortBtn = root.querySelector('#tr-sort-btn') as HTMLButtonElement | null;
@@ -119,6 +129,10 @@ export function mountTrailersHub(root: HTMLElement): void {
 	const modalBadges = root.querySelector('#tr-modal-badges') as HTMLElement | null;
 	const modalDesc = root.querySelector('#tr-modal-desc') as HTMLElement | null;
 	const modalSaveBtn = root.querySelector('#tr-modal-save') as HTMLButtonElement | null;
+	const modalToPlayerBtn = root.querySelector('#tr-modal-to-player') as HTMLButtonElement | null;
+	const modalKpLink = root.querySelector('#tr-modal-kp') as HTMLAnchorElement | null;
+	const modalImdbLink = root.querySelector('#tr-modal-imdb') as HTMLAnchorElement | null;
+	const modalJwLink = root.querySelector('#tr-modal-jw') as HTMLAnchorElement | null;
 	const modalDlLink = root.querySelector('#tr-modal-dl') as HTMLAnchorElement | null;
 	const modalSrcLink = root.querySelector('#tr-modal-src') as HTMLAnchorElement | null;
 	const toastWrap = root.querySelector('#tr-toast-wrap') as HTMLElement | null;
@@ -134,6 +148,8 @@ export function mountTrailersHub(root: HTMLElement): void {
 		toastWrap.appendChild(el);
 		setTimeout(() => el.remove(), 2600);
 	};
+
+	const personalPlayer = mountPersonalPlayer(root, lang, showToast);
 
 	const isSaved = (id: string) => prefs.watchlist.some((w) => w.id === id);
 
@@ -334,7 +350,9 @@ export function mountTrailersHub(root: HTMLElement): void {
 						? LABELS.downloadsTitle
 						: mode === 'history'
 							? LABELS.historyTitle
-							: LABELS.gridTitle;
+							: activeSection === 'catalog'
+								? LABELS.catalogTitle
+								: LABELS.trending;
 		}
 
 		const items = getVisibleGridItems();
@@ -361,7 +379,11 @@ export function mountTrailersHub(root: HTMLElement): void {
 				top.className = 'tr-poster-top';
 				const genreBadge = document.createElement('span');
 				genreBadge.className = 'tr-poster-src';
-				genreBadge.textContent = item.videoUrl ? `M4V · ${item.mainGenre}` : item.mainGenre;
+				genreBadge.textContent = item.rating
+					? `★ ${item.rating} · ${item.mainGenre}`
+					: item.videoUrl
+						? `M4V · ${item.mainGenre}`
+						: `${item.year} · ${item.mainGenre}`;
 
 				const saveBtn = document.createElement('button');
 				saveBtn.type = 'button';
@@ -433,6 +455,18 @@ export function mountTrailersHub(root: HTMLElement): void {
 		if (modalSaveBtn) {
 			modalSaveBtn.classList.toggle('is-active', isSaved(item.id));
 		}
+		if (modalKpLink) {
+			modalKpLink.href = `https://www.kinopoisk.ru/index.php?kp_query=${encodeURIComponent(item.title)}`;
+		}
+		if (modalImdbLink) {
+			modalImdbLink.href = item.imdbId
+				? `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/`
+				: `https://www.imdb.com/find/?q=${encodeURIComponent(item.title)}`;
+		}
+		if (modalJwLink) {
+			const jwPrefix = lang === 'ru' ? 'https://www.justwatch.com/ru/поиск?q=' : 'https://www.justwatch.com/us/search?q=';
+			modalJwLink.href = `${jwPrefix}${encodeURIComponent(item.title)}`;
+		}
 		if (modalDlLink) {
 			if (item.videoUrl) {
 				modalDlLink.hidden = false;
@@ -472,6 +506,25 @@ export function mountTrailersHub(root: HTMLElement): void {
 			ifr.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen';
 			ifr.allowFullscreen = true;
 			playerFrame.appendChild(ifr);
+		} else {
+			const card = document.createElement('div');
+			card.style.cssText =
+				'width:100%;height:100%;position:relative;display:flex;align-items:center;justify-content:center;padding:20px;background:#0c0e18;text-align:center;';
+			const bg = document.createElement('img');
+			bg.src = item.backdropUrl || item.posterUrl;
+			bg.alt = item.title;
+			bg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.35;filter:blur(6px);';
+			const overlay = document.createElement('div');
+			overlay.style.cssText = 'position:relative;z-index:2;display:flex;flex-direction:column;gap:10px;align-items:center;';
+			const ytSearch = document.createElement('a');
+			ytSearch.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.title} ${item.year} official trailer`)}`;
+			ytSearch.target = '_blank';
+			ytSearch.rel = 'noopener noreferrer';
+			ytSearch.className = 'tr-btn-watch';
+			ytSearch.textContent = `▶ Official Trailer Search (${item.title})`;
+			overlay.appendChild(ytSearch);
+			card.append(bg, overlay);
+			playerFrame.appendChild(card);
 		}
 
 		modalBackdrop.hidden = false;
@@ -491,9 +544,17 @@ export function mountTrailersHub(root: HTMLElement): void {
 	};
 
 	async function loadFeed(page = 1, forceRefresh = false): Promise<void> {
+		if (activeSection === 'player') return;
 		refreshBtn?.classList.add('is-loading');
 		try {
-			const bundle = await fetchTrailersBundle({ category, sort, page, forceRefresh });
+			const bundle = await fetchTrailersBundle({
+				section: activeSection,
+				category,
+				sort,
+				query: searchQuery,
+				page,
+				forceRefresh,
+			});
 			currentPage = page;
 			hasMore = bundle.hasMore;
 			if (page === 1) {
@@ -519,10 +580,36 @@ export function mountTrailersHub(root: HTMLElement): void {
 		}
 	}
 
+	const switchSection = (nextSec: HubSection) => {
+		activeSection = nextSec;
+		mode = 'home';
+		root.querySelectorAll('[data-tr-section]').forEach((el) => {
+			el.classList.toggle('is-active', el.getAttribute('data-tr-section') === nextSec);
+		});
+		if (browseStage) browseStage.hidden = nextSec === 'player';
+		if (playerStudio) playerStudio.hidden = nextSec !== 'player';
+		if (nextSec !== 'player') loadFeed(1, false);
+	};
+
+	root.querySelectorAll('[data-tr-section]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const sec = (btn.getAttribute('data-tr-section') || 'upcoming') as HubSection;
+			switchSection(sec);
+		});
+	});
+
+	modalToPlayerBtn?.addEventListener('click', () => {
+		const target = activeModalItem;
+		closeModal();
+		switchSection('player');
+		if (target) personalPlayer.openWithTitleHint(`${target.title} (${target.year})`);
+	});
+
 	// Category Tabs
 	root.querySelectorAll('[data-tr-cat]').forEach((btn) => {
 		btn.addEventListener('click', () => {
 			category = (btn.getAttribute('data-tr-cat') || 'movies') as TrailerCategory;
+			if (activeSection === 'player') switchSection('catalog');
 			mode = 'home';
 			root.querySelectorAll('[data-tr-cat]').forEach((el) => {
 				el.classList.toggle('is-active', el === btn);
@@ -538,6 +625,7 @@ export function mountTrailersHub(root: HTMLElement): void {
 	root.querySelectorAll('button[data-tr-mode]').forEach((btn) => {
 		btn.addEventListener('click', () => {
 			const nextMode = (btn.getAttribute('data-tr-mode') || 'home') as typeof mode;
+			if (activeSection === 'player') switchSection('catalog');
 			mode = nextMode;
 			root.querySelectorAll('button[data-tr-mode]').forEach((el) => {
 				el.classList.toggle('is-active', el.getAttribute('data-tr-mode') === nextMode);
@@ -546,13 +634,17 @@ export function mountTrailersHub(root: HTMLElement): void {
 		});
 	});
 
-	// Search Filter
+	// Search Filter + TVMaze Live Catalog Search
 	searchInput?.addEventListener('input', () => {
 		if (searchDebounce) clearTimeout(searchDebounce);
 		searchDebounce = setTimeout(() => {
 			searchQuery = searchInput.value;
-			renderGrid();
-		}, 180);
+			if (activeSection === 'catalog' && searchQuery.trim().length >= 2) {
+				loadFeed(1, false);
+			} else {
+				renderGrid();
+			}
+		}, 260);
 	});
 
 	// Sort Toggle

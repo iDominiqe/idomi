@@ -216,6 +216,8 @@ function mapKinoCheckRecord(row: any): TrailerItem | null {
 		imdbId: row.resource?.imdb_id ? String(row.resource.imdb_id) : undefined,
 		views: Number(row.views || 0),
 		publishedAt: row.published ? String(row.published) : undefined,
+		isUpcoming: Number(year) >= 2026,
+		releaseLabel: Number(year) >= 2026 ? `${year} Premiere` : undefined,
 	};
 }
 
@@ -271,16 +273,32 @@ export async function fetchKinoCheckLatest(
 	return items;
 }
 
-export async function fetchAppleTopMovies(forceRefresh = false, signal?: AbortSignal): Promise<TrailerItem[]> {
-	const cacheKey = 'apple_top_movies_30';
+const APPLE_GENRE_MAP: Partial<Record<TrailerCategory, number>> = {
+	action: 4401,
+	animation: 4410,
+	scifi: 4413,
+	mystery: 4416,
+	more: 4406,
+};
+
+export async function fetchAppleTopMovies(
+	genreCode?: number,
+	forceRefresh = false,
+	signal?: AbortSignal
+): Promise<TrailerItem[]> {
+	const cacheKey = `apple_top_movies:${genreCode || 'all'}`;
 	if (!forceRefresh) {
 		const cached = cacheGet<TrailerItem[]>(cacheKey);
 		if (cached) return cached;
 	}
-	const res = await fetch('https://itunes.apple.com/us/rss/topmovies/limit=30/json', { signal });
+	const url = genreCode
+		? `https://itunes.apple.com/us/rss/topmovies/genre=${genreCode}/limit=25/json`
+		: 'https://itunes.apple.com/us/rss/topmovies/limit=50/json';
+	const res = await fetch(url, { signal });
 	if (!res.ok) throw new Error(`Apple Movies RSS HTTP ${res.status}`);
 	const json = await res.json();
-	const entries = (json?.feed?.entry || []) as any[];
+	const rawEntry = json?.feed?.entry;
+	const entries = (Array.isArray(rawEntry) ? rawEntry : rawEntry ? [rawEntry] : []) as any[];
 	const items: TrailerItem[] = [];
 
 	for (const e of entries) {
@@ -296,7 +314,8 @@ export async function fetchAppleTopMovies(forceRefresh = false, signal?: AbortSi
 		const posterUrl = rawArt ? rawArt.replace(/\/\d+x\d+bb\.(png|jpg)$/i, '/300x450bb.jpg') : FALLBACK_POSTER;
 		const backdropUrl = rawArt ? rawArt.replace(/\/\d+x\d+bb\.(png|jpg)$/i, '/600x900bb.jpg') : FALLBACK_POSTER;
 		const rawRel = String(e?.['im:releaseDate']?.label || '');
-		const year = rawRel ? rawRel.slice(0, 4) : '2026';
+		const year = rawRel ? rawRel.slice(0, 4) : '2025';
+		const isUpcoming = Number(year) >= 2026;
 		const genre = String(e?.category?.attributes?.label || 'Cinema');
 		const synopsis = String(e?.summary?.label || `${genre} feature film (${year}).`);
 		const appleId = String(e?.id?.attributes?.['im:id'] || title);
@@ -315,6 +334,66 @@ export async function fetchAppleTopMovies(forceRefresh = false, signal?: AbortSi
 			source: 'apple',
 			sourceUrl: pageLink ? String(pageLink) : String(videoLink),
 			publishedAt: rawRel || undefined,
+			isUpcoming,
+			releaseLabel: isUpcoming ? `${year} Premiere` : undefined,
+		});
+	}
+
+	if (items.length > 0) cacheSet(cacheKey, items);
+	return items;
+}
+
+function stripHtml(raw: string | undefined | null): string {
+	return (raw || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export async function fetchTvMazeShows(
+	query = '',
+	page = 1,
+	forceRefresh = false,
+	signal?: AbortSignal
+): Promise<TrailerItem[]> {
+	const cleanQ = query.trim();
+	const cacheKey = `tvmaze:${cleanQ.toLowerCase()}:p${page}`;
+	if (!forceRefresh) {
+		const cached = cacheGet<TrailerItem[]>(cacheKey);
+		if (cached) return cached;
+	}
+	const url = cleanQ
+		? `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(cleanQ)}`
+		: `https://api.tvmaze.com/shows?page=${Math.max(0, page - 1)}`;
+	const res = await fetch(url, { signal });
+	if (!res.ok) throw new Error(`TVMaze HTTP ${res.status}`);
+	const json = await res.json();
+	const rows = Array.isArray(json) ? (cleanQ ? json.map((x: any) => x?.show).filter(Boolean) : json) : [];
+
+	const items: TrailerItem[] = [];
+	for (const s of rows.slice(0, 36)) {
+		if (!s || !s.id || !s.name || !s.image) continue;
+		const posterUrl = String(s.image.medium || s.image.original || FALLBACK_POSTER);
+		const backdropUrl = String(s.image.original || s.image.medium || FALLBACK_POSTER);
+		const year = s.premiered ? String(s.premiered).slice(0, 4) : '2024';
+		const genres = Array.isArray(s.genres) && s.genres.length > 0 ? s.genres.map(String) : ['Series'];
+		const ratingVal = s.rating?.average ? Number(s.rating.average).toFixed(1) : undefined;
+		const summary = stripHtml(s.summary) || `${genres.join(' · ')} TV series (${year}).`;
+
+		items.push({
+			id: `tvmaze:${s.id}`,
+			title: String(s.name),
+			synopsis: summary,
+			year,
+			genres,
+			mainGenre: String(genres[0] || 'Series'),
+			type: 'series',
+			posterUrl,
+			backdropUrl,
+			source: 'tvmaze',
+			sourceUrl: s.officialSite ? String(s.officialSite) : s.url ? String(s.url) : undefined,
+			imdbId: s.externals?.imdb ? String(s.externals.imdb) : undefined,
+			publishedAt: s.premiered ? String(s.premiered) : undefined,
+			views: Math.round((Number(s.weight || 50) + (Number(ratingVal || 7) * 10)) * 1000),
+			rating: ratingVal,
+			isUpcoming: Number(year) >= 2026,
 		});
 	}
 
@@ -362,55 +441,88 @@ function dedupeTrailers(items: TrailerItem[]): TrailerItem[] {
 }
 
 export async function fetchTrailersBundle(options: {
+	section?: 'upcoming' | 'catalog';
 	category: TrailerCategory;
 	sort: TrailerSort;
+	query?: string;
 	page?: number;
 	forceRefresh?: boolean;
 	signal?: AbortSignal;
 }): Promise<TrailersBundle> {
+	const section = options.section || 'upcoming';
 	const page = Math.max(1, options.page || 1);
 	const kinoGenre = KINO_GENRE_MAP[options.category];
+	const appleGenre = APPLE_GENRE_MAP[options.category];
+	const cleanQ = (options.query || '').trim();
 
-	const [trendRes, latestRes, appleRes] = await Promise.allSettled([
+	const [trendRes, latestRes, appleAllRes, appleGenreRes, tvRes] = await Promise.allSettled([
 		fetchKinoCheckTrending(page, options.forceRefresh, options.signal),
 		fetchKinoCheckLatest(kinoGenre, page, options.forceRefresh, options.signal),
-		page === 1 ? fetchAppleTopMovies(options.forceRefresh, options.signal) : Promise.resolve([]),
+		page === 1 ? fetchAppleTopMovies(undefined, options.forceRefresh, options.signal) : Promise.resolve([]),
+		page === 1 && section === 'catalog' && appleGenre
+			? fetchAppleTopMovies(appleGenre, options.forceRefresh, options.signal)
+			: Promise.resolve([]),
+		section === 'catalog' && (options.category === 'series' || cleanQ.length >= 2 || page === 1)
+			? fetchTvMazeShows(cleanQ, page, options.forceRefresh, options.signal)
+			: Promise.resolve([]),
 	]);
 
 	const trendList = trendRes.status === 'fulfilled' ? trendRes.value : [];
 	const latestList = latestRes.status === 'fulfilled' ? latestRes.value : [];
-	const appleList = appleRes.status === 'fulfilled' ? appleRes.value : [];
-
-	const combinedRaw = [
-		...(options.category === 'movies' && page === 1 ? INITIAL_TRAILERS_SEED : []),
-		...latestList,
-		...trendList,
-		...appleList,
+	const appleList = [
+		...(appleAllRes.status === 'fulfilled' ? appleAllRes.value : []),
+		...(appleGenreRes.status === 'fulfilled' ? appleGenreRes.value : []),
 	];
-	let combined = dedupeTrailers(combinedRaw).filter((item) => matchesCategory(item, options.category));
+	const tvList = tvRes.status === 'fulfilled' ? tvRes.value : [];
 
-	if (combined.length < 6) {
-		combined = dedupeTrailers([...INITIAL_TRAILERS_SEED.filter((i) => matchesCategory(i, options.category)), ...combined]);
+	const combinedRaw =
+		section === 'upcoming'
+			? [...latestList, ...trendList, ...appleList].filter((item) => item.isUpcoming || Number(item.year) >= 2026)
+			: [
+					...(page === 1 ? INITIAL_TRAILERS_SEED : []),
+					...appleList,
+					...tvList,
+					...trendList,
+					...latestList,
+				];
+
+	let combined = dedupeTrailers(combinedRaw).filter((item) => {
+		if (section === 'catalog' && options.category === 'series') {
+			return item.type === 'series' || matchesCategory(item, 'series');
+		}
+		return matchesCategory(item, options.category);
+	});
+
+	// Fallback guarantee so no category ever appears empty
+	if (combined.length < 4) {
+		const fallbackPool = section === 'upcoming' ? [...latestList, ...trendList] : [...INITIAL_TRAILERS_SEED, ...appleList, ...tvList];
+		combined = dedupeTrailers([
+			...combined,
+			...fallbackPool.filter((i) => matchesCategory(i, options.category)),
+		]);
+		if (combined.length === 0) combined = INITIAL_TRAILERS_SEED.slice(0, 6);
 	}
 
 	const sorted = [...combined].sort((a, b) => {
 		if (options.sort === 'popular') return (b.views || 0) - (a.views || 0);
-		if (options.sort === 'newest') return (b.publishedAt || '').localeCompare(a.publishedAt || '');
-		// 'today': mix live featured seeds + latest high views + Apple direct trailers
-		const scoreA = (a.source === 'featured' ? 500000 : a.source === 'apple' ? 250000 : 0) + (a.views || 0);
-		const scoreB = (b.source === 'featured' ? 500000 : b.source === 'apple' ? 250000 : 0) + (b.views || 0);
+		if (options.sort === 'newest') return (b.publishedAt || b.year || '').localeCompare(a.publishedAt || a.year || '');
+		const scoreA = (section === 'catalog' && a.source === 'apple' ? 600000 : a.source === 'featured' ? 500000 : 0) + (a.views || 0);
+		const scoreB = (section === 'catalog' && b.source === 'apple' ? 600000 : b.source === 'featured' ? 500000 : 0) + (b.views || 0);
 		return scoreB - scoreA;
 	});
 
 	const featured = sorted.slice(0, 6);
-	const newTrailers = [...latestList, ...appleList].filter((item) => matchesCategory(item, options.category));
+	const newTrailers =
+		section === 'upcoming'
+			? [...latestList, ...appleList].filter((i) => i.isUpcoming || Number(i.year) >= 2026)
+			: [...appleList, ...tvList];
 	const sidebarFeed = dedupeTrailers(newTrailers.length >= 4 ? newTrailers : sorted).slice(0, 10);
 
 	return {
 		featured,
 		newTrailers: sidebarFeed,
 		grid: sorted,
-		hasMore: trendList.length >= 10 || latestList.length >= 10,
+		hasMore: trendList.length >= 10 || latestList.length >= 10 || (section === 'catalog' && tvList.length >= 20),
 		updatedAt: Date.now(),
 	};
 }

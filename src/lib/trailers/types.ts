@@ -1,3 +1,5 @@
+export type HubSection = 'upcoming' | 'catalog' | 'player';
+
 export type TrailerCategory =
 	| 'movies'
 	| 'series'
@@ -21,12 +23,15 @@ export interface TrailerItem {
 	backdropUrl: string;
 	youtubeId?: string;
 	videoUrl?: string;
-	source: 'kinocheck' | 'apple' | 'featured';
+	source: 'kinocheck' | 'apple' | 'tvmaze' | 'featured';
 	sourceUrl?: string;
 	imdbId?: string;
 	views?: number;
 	publishedAt?: string;
 	durationLabel?: string;
+	isUpcoming?: boolean;
+	rating?: string;
+	releaseLabel?: string;
 }
 
 export interface WatchedItem {

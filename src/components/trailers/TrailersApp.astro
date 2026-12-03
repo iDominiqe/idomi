@@ -34,6 +34,27 @@ const T = {
 		mobDl: 'MP4/M4V',
 		mobHistory: 'History',
 		mobHub: 'Site',
+		secUpcoming: '🎬 Upcoming Trailers',
+		secCatalog: '🍿 Movies & Series',
+		secPlayer: '⚡ My Player · Torrent',
+		p2pTitle: 'P2P Browser Torrent (WebTorrent)',
+		localTitle: 'Local Video / HLS / MP4',
+		jfTitle: 'Jellyfin Personal Server',
+		magnetPh: 'Paste magnet:?xt=urn:btih:... link',
+		startStream: 'Start Stream',
+		stopStream: 'Stop',
+		openFile: '+ Video file (MP4/WebM/MKV)',
+		openSub: '+ Subtitles (.srt / .vtt)',
+		torrentFileBtn: '+ .torrent file',
+		streamPh: 'Direct .mp4 / .m3u8 (HLS) / TorrServer URL',
+		playUrl: 'Play URL',
+		jfUrlPh: 'https://jellyfin.local:8096',
+		jfTokPh: 'Jellyfin API Token (Dashboard -> API Keys)',
+		jfConnect: 'Connect Library',
+		kpBtn: 'Kinopoisk',
+		imdbBtn: 'IMDb',
+		jwBtn: 'JustWatch',
+		toPlayerBtn: '🧲 Send to My Player / Torrent',
 	},
 	ro: {
 		hubBack: '← Hub',
@@ -60,6 +81,27 @@ const T = {
 		mobDl: 'Direct HD',
 		mobHistory: 'Istoric',
 		mobHub: 'Site',
+		secUpcoming: '🎬 Trailere Viitoare',
+		secCatalog: '🍿 Filme și Seriale',
+		secPlayer: '⚡ Playerul Meu · Torrent',
+		p2pTitle: 'Torrent P2P în Browser (WebTorrent)',
+		localTitle: 'Fișier Local / HLS / MP4',
+		jfTitle: 'Server Jellyfin Personal',
+		magnetPh: 'Lipește link magnet:?xt=urn:btih:...',
+		startStream: 'Pornește Stream',
+		stopStream: 'Oprește',
+		openFile: '+ Fișier video (MP4/WebM/MKV)',
+		openSub: '+ Subtitrare (.srt / .vtt)',
+		torrentFileBtn: '+ fișier .torrent',
+		streamPh: 'URL direct .mp4 / .m3u8 (HLS) / TorrServer',
+		playUrl: 'Redă URL',
+		jfUrlPh: 'https://jellyfin.local:8096',
+		jfTokPh: 'API Token Jellyfin',
+		jfConnect: 'Conectează Biblioteca',
+		kpBtn: 'Kinopoisk',
+		imdbBtn: 'IMDb',
+		jwBtn: 'JustWatch',
+		toPlayerBtn: '🧲 Deschide în Player / Torrent',
 	},
 	ru: {
 		hubBack: '← На сайт',
@@ -86,6 +128,27 @@ const T = {
 		mobDl: 'Скачать HD',
 		mobHistory: 'История',
 		mobHub: 'Сайт',
+		secUpcoming: '🎬 Ожидаемые (Трейлеры)',
+		secCatalog: '🍿 Фильмы и Сериалы',
+		secPlayer: '⚡ Мой Плеер · Torrent',
+		p2pTitle: 'P2P Torrent в браузере (WebTorrent)',
+		localTitle: 'Свой файл / HLS / MP4',
+		jfTitle: 'Личный сервер Jellyfin',
+		magnetPh: 'Вставьте ссылку magnet:?xt=urn:btih:...',
+		startStream: 'Запустить поток',
+		stopStream: 'Стоп',
+		openFile: '+ Видеофайл (MP4/WebM/MKV)',
+		openSub: '+ Субтитры (.srt / .vtt)',
+		torrentFileBtn: '+ файл .torrent',
+		streamPh: 'Прямая ссылка .mp4 / .m3u8 (HLS) / TorrServer',
+		playUrl: 'Воспроизвести',
+		jfUrlPh: 'https://jellyfin.local:8096',
+		jfTokPh: 'API-токен Jellyfin (Панель -> API Keys)',
+		jfConnect: 'Подключить библиотеку',
+		kpBtn: 'Кинопоиск',
+		imdbBtn: 'IMDb',
+		jwBtn: 'JustWatch',
+		toPlayerBtn: '🧲 В мой плеер / Torrent',
 	},
 }[lang];
 ---
@@ -111,6 +174,9 @@ const T = {
 			</button>
 			<button type="button" class="tr-rail-btn" data-tr-mode="history" title={T.mobHistory} aria-label={T.mobHistory}>
 				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+			</button>
+			<button type="button" class="tr-rail-btn" data-tr-section="player" title={T.secPlayer} aria-label={T.secPlayer}>
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
 			</button>
 			<a href={`${prefix}/music/`} class="tr-rail-btn" title="Soundbeats Music" aria-label="Soundbeats Music">
 				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
@@ -156,8 +222,15 @@ const T = {
 				</div>
 			</header>
 
-			<!-- Two-Column Frosted Stage -->
-			<div class="tr-body">
+			<!-- Primary Hub Sections Switcher: Upcoming Trailers | Movies & Series | My Player + Torrent -->
+			<div class="tr-sec-tabs" role="tablist" aria-label="Cinema hub sections">
+				<button type="button" class="tr-sec-tab is-active" data-tr-section="upcoming">{T.secUpcoming}</button>
+				<button type="button" class="tr-sec-tab" data-tr-section="catalog">{T.secCatalog}</button>
+				<button type="button" class="tr-sec-tab" data-tr-section="player">{T.secPlayer}</button>
+			</div>
+
+			<!-- Two-Column Frosted Stage (Upcoming / Released Catalog) -->
+			<div id="tr-browse-stage" class="tr-body">
 				<!-- Left Column: New Trailers + Continue Watching -->
 				<aside class="tr-left-col" aria-label="New and recent trailers">
 					<section class="tr-glass-box">
@@ -223,6 +296,81 @@ const T = {
 					</div>
 				</section>
 			</div>
+
+			<!-- Personal Cinema Studio: WebTorrent P2P + Local File/SRT + HLS/MP4 + Jellyfin -->
+			<section id="tr-player-studio" class="tr-player-studio" aria-label="Personal Theater and Torrent Player" hidden>
+				<div class="tr-studio-video-col">
+					<div class="tr-studio-head">
+						<span id="tr-player-hint" class="tr-pill-badge is-hot" hidden></span>
+						<span id="tr-p2p-stats" class="tr-p2p-stats">Ready</span>
+					</div>
+					<div class="tr-player-frame">
+						<video id="tr-custom-video" controls playsinline></video>
+					</div>
+					<div class="tr-p2p-bar-wrap">
+						<div id="tr-p2p-bar" class="tr-p2p-bar"></div>
+					</div>
+					<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+						<select id="tr-torrent-files" class="tr-input" style="max-width:340px;" hidden></select>
+						<a id="tr-p2p-save" class="tr-btn-glass" href="#" download hidden>⬇ Save Video</a>
+					</div>
+				</div>
+
+				<div class="tr-studio-ctrl-col">
+					<div class="tr-subtabs">
+						<button type="button" class="tr-subtab is-active" data-tr-ptab="torrent">🧲 P2P Torrent</button>
+						<button type="button" class="tr-subtab" data-tr-ptab="local">📂 File / HLS</button>
+						<button type="button" class="tr-subtab" data-tr-ptab="jellyfin">🟣 Jellyfin</button>
+					</div>
+
+					<!-- Panel 1: WebTorrent P2P -->
+					<div data-tr-ppane="torrent" class="tr-studio-pane">
+						<h3 class="tr-box-title">{T.p2pTitle}</h3>
+						<input id="tr-magnet-input" type="text" class="tr-input" placeholder={T.magnetPh} />
+						<div style="display:flex;flex-wrap:wrap;gap:8px;">
+							<button type="button" id="tr-magnet-play" class="tr-btn-watch" style="height:34px;padding:0 14px;font-size:0.76rem;">▶ {T.startStream}</button>
+							<label class="tr-btn-glass" style="height:34px;padding:0 12px;font-size:0.74rem;cursor:pointer;">
+								<span>{T.torrentFileBtn}</span>
+								<input id="tr-torrent-file" type="file" accept=".torrent" hidden />
+							</label>
+							<button type="button" id="tr-torrent-stop" class="tr-btn-glass" style="height:34px;padding:0 12px;font-size:0.74rem;">⏹ {T.stopStream}</button>
+						</div>
+						<div class="tr-p2p-note">
+							Open-Source WebRTC / WebSeed Demos (1 click test):
+						</div>
+						<div id="tr-demo-torrents" class="tr-demo-grid"></div>
+						<div class="tr-p2p-note" style="opacity:0.72;">
+							Tip: browser WebTorrent connects to WebRTC peers &amp; web-seeds; for regular desktop UDP torrents you can run local TorrServer and paste its HTTP URL into «File / HLS».
+						</div>
+					</div>
+
+					<!-- Panel 2: Local File + Subtitles + HLS / MP4 URL -->
+					<div data-tr-ppane="local" class="tr-studio-pane" hidden>
+						<h3 class="tr-box-title">{T.localTitle}</h3>
+						<div style="display:flex;flex-wrap:wrap;gap:8px;">
+							<label class="tr-btn-glass" style="height:36px;padding:0 14px;cursor:pointer;">
+								<span>{T.openFile}</span>
+								<input id="tr-local-video" type="file" accept="video/*,.mkv,.m4v" hidden />
+							</label>
+							<label class="tr-btn-glass" style="height:36px;padding:0 14px;cursor:pointer;">
+								<span>{T.openSub}</span>
+								<input id="tr-sub-file" type="file" accept=".srt,.vtt" hidden />
+							</label>
+						</div>
+						<input id="tr-stream-url" type="url" class="tr-input" placeholder={T.streamPh} />
+						<button type="button" id="tr-stream-play" class="tr-btn-watch" style="height:36px;width:fit-content;padding:0 16px;">▶ {T.playUrl}</button>
+					</div>
+
+					<!-- Panel 3: Personal Jellyfin Library -->
+					<div data-tr-ppane="jellyfin" class="tr-studio-pane" hidden>
+						<h3 class="tr-box-title">{T.jfTitle}</h3>
+						<input id="tr-jf-url" type="url" class="tr-input" placeholder={T.jfUrlPh} />
+						<input id="tr-jf-token" type="password" class="tr-input" placeholder={T.jfTokPh} />
+						<button type="button" id="tr-jf-connect" class="tr-btn-watch" style="height:36px;width:fit-content;padding:0 16px;">🔗 {T.jfConnect}</button>
+						<div id="tr-jf-grid" class="tr-jf-grid"></div>
+					</div>
+				</div>
+			</section>
 		</main>
 	</div>
 
@@ -241,6 +389,10 @@ const T = {
 				</div>
 				<div class="tr-modal-btns">
 					<button type="button" id="tr-modal-save" class="tr-btn-glass">♡ {T.save}</button>
+					<button type="button" id="tr-modal-to-player" class="tr-btn-glass">{T.toPlayerBtn}</button>
+					<a id="tr-modal-kp" class="tr-btn-glass" href="#" target="_blank" rel="noopener noreferrer">↗ {T.kpBtn}</a>
+					<a id="tr-modal-imdb" class="tr-btn-glass" href="#" target="_blank" rel="noopener noreferrer">↗ {T.imdbBtn}</a>
+					<a id="tr-modal-jw" class="tr-btn-glass" href="#" target="_blank" rel="noopener noreferrer">↗ {T.jwBtn}</a>
 					<a id="tr-modal-dl" class="tr-btn-glass" href="#" target="_blank" rel="noopener noreferrer" download>⬇ {T.download}</a>
 					<a id="tr-modal-src" class="tr-btn-glass" href="#" target="_blank" rel="noopener noreferrer">↗ Source</a>
 				</div>
@@ -250,10 +402,10 @@ const T = {
 
 	<!-- Mobile Bottom Bar (<= 768px) -->
 	<nav class="tr-mobile-nav" aria-label="Mobile trailer navigation">
-		<button type="button" class="tr-mob-btn is-active" data-tr-mode="home"><span>🎬</span><span>{T.mobHome}</span></button>
+		<button type="button" class="tr-mob-btn is-active" data-tr-section="upcoming"><span>🎬</span><span>{T.mobHome}</span></button>
+		<button type="button" class="tr-mob-btn" data-tr-section="catalog"><span>🍿</span><span>{T.movies}</span></button>
+		<button type="button" class="tr-mob-btn" data-tr-section="player"><span>⚡</span><span>Torrent</span></button>
 		<button type="button" class="tr-mob-btn" data-tr-mode="watchlist"><span>♥</span><span>{T.mobSaved}</span></button>
-		<button type="button" class="tr-mob-btn" data-tr-mode="downloads"><span>⬇</span><span>{T.mobDl}</span></button>
-		<button type="button" class="tr-mob-btn" data-tr-mode="history"><span>🕘</span><span>{T.mobHistory}</span></button>
 		<a href={`${prefix}/`} class="tr-mob-btn"><span>❖</span><span>{T.mobHub}</span></a>
 	</nav>
 
