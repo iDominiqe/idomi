@@ -55,7 +55,71 @@ export const DEMO_OPEN_TORRENTS: DemoTorrent[] = [
 	},
 ];
 
-const WEBTORRENT_CDN = 'https://cdn.jsdelivr.net/npm/webtorrent@1.9.7/webtorrent.min.js';
+// WebTorrent v2 (ESM, ~216 KB vs 895 KB for v1) + same-origin stream Service Worker:
+// the <video> element plays a native HTTP-like URL (/webtorrent/<hash>/<file>) with Range support,
+// so non-faststart MP4 files (moov at the end) start instantly instead of stalling in MSE.
+const WEBTORRENT_ESM = 'https://cdn.jsdelivr.net/npm/webtorrent@2.5.10/dist/webtorrent.min.js';
+const WT_SW_PATH = '/webtorrent-sw.js';
+
+let wtModulePromise: Promise<any> | null = null;
+
+function loadWebTorrentClass(): Promise<any> {
+	if (!wtModulePromise) {
+		wtModulePromise = import(/* @vite-ignore */ WEBTORRENT_ESM)
+			.then((m: any) => m.default || m)
+			.catch((err) => {
+				wtModulePromise = null;
+				throw err;
+			});
+	}
+	return wtModulePromise;
+}
+
+async function registerStreamWorker(): Promise<ServiceWorkerRegistration | null> {
+	if (!('serviceWorker' in navigator)) return null;
+	try {
+		const reg = await navigator.serviceWorker.register(WT_SW_PATH, { scope: '/' });
+		const worker = reg.active || reg.waiting || reg.installing;
+		if (worker && worker.state !== 'activated') {
+			await new Promise<void>((resolve) => {
+				const t = setTimeout(resolve, 4000);
+				worker.addEventListener('statechange', () => {
+					if (worker.state === 'activated') {
+						clearTimeout(t);
+						resolve();
+					}
+				});
+			});
+		}
+		if (!navigator.serviceWorker.controller) {
+			await new Promise<void>((resolve) => {
+				const t = setTimeout(resolve, 3000);
+				navigator.serviceWorker.addEventListener(
+					'controllerchange',
+					() => {
+						clearTimeout(t);
+						resolve();
+					},
+					{ once: true }
+				);
+			});
+		}
+		return reg.active ? reg : null;
+	} catch {
+		return null;
+	}
+}
+
+async function fileToObjectUrl(file: any): Promise<string> {
+	if (typeof file.blob === 'function') {
+		const blob: Blob = await file.blob();
+		return URL.createObjectURL(blob);
+	}
+	return new Promise<string>((resolve, reject) => {
+		if (typeof file.getBlobURL !== 'function') return reject(new Error('blob unsupported'));
+		file.getBlobURL((err: Error | null, url: string) => (err ? reject(err) : resolve(url)));
+	});
+}
 const HLS_CDN = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const JELLYFIN_CFG_KEY = 'tr_jellyfin_cfg_v1';
 
@@ -180,18 +244,16 @@ function sanitizeTorrentBuffer(buf: Uint8Array): Uint8Array {
 	return merged;
 }
 
-async function prepareCleanTorrentInput(source: string | File): Promise<string | File> {
+async function prepareCleanTorrentInput(source: string | File): Promise<string | Uint8Array> {
 	if (typeof source === 'string' && /^https?:\/\/.+\.torrent(\?.*)?$/i.test(source)) {
 		const res = await fetch(source);
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		const raw = new Uint8Array(await res.arrayBuffer());
-		const clean = sanitizeTorrentBuffer(raw);
-		return new File([clean], 'stream.torrent', { type: 'application/x-bittorrent' });
+		return sanitizeTorrentBuffer(raw);
 	}
 	if (source instanceof File) {
 		const raw = new Uint8Array(await source.arrayBuffer());
-		const clean = sanitizeTorrentBuffer(raw);
-		return new File([clean], source.name || 'stream.torrent', { type: 'application/x-bittorrent' });
+		return sanitizeTorrentBuffer(raw);
 	}
 	if (typeof source === 'string') {
 		return normalizeMagnet(source);
@@ -359,6 +421,8 @@ export function mountPersonalPlayer(
 	const jfGridEl = root.querySelector('#tr-jf-grid') as HTMLElement | null;
 
 	let wtClient: any = null;
+	let wtClientPromise: Promise<any> | null = null;
+	let swStreamingReady = false;
 	let activeTorrent: any = null;
 	let activeTorrentFile: any = null;
 	let usingBlobFallback = false;
@@ -468,16 +532,18 @@ export function mountPersonalPlayer(
 
 		if (dyingTorrent) {
 			try {
+				dyingTorrent.removeAllListeners?.('error');
 				dyingTorrent.on?.('error', () => {});
-				dyingTorrent.pause?.();
 			} catch {}
 			destroyWaitPromise = new Promise<void>((resolve) => {
 				setTimeout(() => {
 					try {
-						dyingTorrent.destroy?.();
-					} catch {}
-					resolve();
-				}, 250);
+						dyingTorrent.destroy?.({ destroyStore: true }, () => resolve());
+					} catch {
+						resolve();
+					}
+					setTimeout(resolve, 600);
+				}, 120);
 			});
 		}
 
@@ -511,69 +577,60 @@ export function mountPersonalPlayer(
 		bufOverlay?.show(L.bufferingStream, Math.max(28, Math.round(pct)), getDynamicTelemetry());
 		ensureAutoPlay(videoEl);
 
-		try {
-			file.renderTo(
-				videoEl,
-				{ autoplay: true, controls: true },
-				(err: Error | null) => {
-					if (err && activeTorrentFile === file && videoEl) {
-						usingBlobFallback = true;
-						if (fallbackDirectUrl) {
-							cleanupMedia();
-							videoEl.src = fallbackDirectUrl;
-							ensureAutoPlay(videoEl);
-						} else {
-							file.getBlobURL((blobErr: Error | null, url: string) => {
-								if (!blobErr && url && videoEl && activeTorrentFile === file) {
-									videoEl.src = url;
-									ensureAutoPlay(videoEl);
-								}
-							});
-						}
-					}
-				}
-			);
-		} catch {
+		const attachBlobWhenDone = () => {
 			usingBlobFallback = true;
-			if (fallbackDirectUrl) {
-				videoEl.src = fallbackDirectUrl;
-				ensureAutoPlay(videoEl);
-			} else {
-				file.getBlobURL((blobErr: Error | null, url: string) => {
-					if (!blobErr && url && videoEl) {
+			const owner = activeTorrent;
+			const apply = () => {
+				if (activeTorrentFile !== file || !videoEl) return;
+				fileToObjectUrl(file)
+					.then((url) => {
+						if (activeTorrentFile !== file || !videoEl) return;
+						activeObjectUrls.push(url);
 						videoEl.src = url;
 						ensureAutoPlay(videoEl);
-					}
-				});
+					})
+					.catch(() => {});
+			};
+			if (owner?.done) apply();
+			else owner?.once?.('done', apply);
+		};
+
+		if (swStreamingReady && typeof file.streamTo === 'function') {
+			// Native progressive playback via Service Worker (Range requests → real readyState / buffered)
+			try {
+				file.streamTo(videoEl);
+				ensureAutoPlay(videoEl);
+			} catch {
+				if (fallbackDirectUrl) {
+					videoEl.src = fallbackDirectUrl;
+					ensureAutoPlay(videoEl);
+				} else {
+					attachBlobWhenDone();
+				}
 			}
+		} else if (fallbackDirectUrl) {
+			videoEl.src = fallbackDirectUrl;
+			ensureAutoPlay(videoEl);
+		} else {
+			attachBlobWhenDone();
 		}
 
-		if (fallbackDirectUrl) {
+		if (fallbackDirectUrl && swStreamingReady) {
 			renderWatchdog = setTimeout(() => {
 				renderWatchdog = null;
 				if (!videoEl || activeTorrentFile !== file) return;
-				if (videoEl.readyState < 3 || videoEl.currentTime === 0) {
+				if (videoEl.readyState < 2) {
 					usingBlobFallback = true;
 					cleanupMedia();
 					bufOverlay?.show(L.bufferingStream, 88, getDynamicTelemetry());
 					videoEl.src = fallbackDirectUrl;
 					ensureAutoPlay(videoEl);
 				}
-			}, 4500);
+			}, 9000);
 		}
 
 		if (p2pSaveLink) {
 			p2pSaveLink.hidden = true;
-			if (activeTorrent?.progress >= 0.99) {
-				file.getBlobURL((err: Error | null, url: string) => {
-					if (!err && url && p2pSaveLink) {
-						p2pSaveLink.href = url;
-						p2pSaveLink.download = file.name;
-						p2pSaveLink.textContent = `⬇ ${L.downloadReady} (${file.name})`;
-						p2pSaveLink.hidden = false;
-					}
-				});
-			}
 		}
 	};
 
@@ -585,18 +642,33 @@ export function mountPersonalPlayer(
 		try {
 			const [preparedSource] = await Promise.all([
 				prepareCleanTorrentInput(source),
-				loadScriptOnce(WEBTORRENT_CDN, () => typeof window.WebTorrent === 'function'),
 				destroyWaitPromise || Promise.resolve(),
 			]);
 			destroyWaitPromise = null;
 
-			if (!wtClient) {
-				wtClient = new window.WebTorrent({ maxConns: 120 });
-				wtClient.on('error', (err: Error) => {
-					updateStats(`P2P Error: ${err?.message || 'tracker blocked'}`, 0, 0, 0);
-					bufOverlay?.hideImmediate();
+			if (!wtClientPromise) {
+				wtClientPromise = (async () => {
+					const [WebTorrentCls, reg] = await Promise.all([loadWebTorrentClass(), registerStreamWorker()]);
+					const client = new WebTorrentCls({ maxConns: 80 });
+					client.on('error', (err: Error) => {
+						updateStats(`P2P Error: ${err?.message || 'tracker blocked'}`, 0, 0, 0);
+						bufOverlay?.hideImmediate();
+					});
+					if (reg && navigator.serviceWorker.controller) {
+						try {
+							client.createServer({ controller: reg });
+							swStreamingReady = true;
+						} catch {
+							swStreamingReady = false;
+						}
+					}
+					return client;
+				})().catch((err) => {
+					wtClientPromise = null;
+					throw err;
 				});
 			}
+			wtClient = await wtClientPromise;
 
 			updateStats(L.connectingPeers, 0, 0, 0);
 			let waitPct = 18;
@@ -619,7 +691,7 @@ export function mountPersonalPlayer(
 
 			activeTorrent = wtClient.add(
 				preparedSource,
-				{ announce: LIVE_WSS_TRACKERS, maxWebConns: 1 },
+				{ announce: LIVE_WSS_TRACKERS, maxWebConns: 2, destroyStoreOnDestroy: true },
 				(torrent: any) => {
 					if (metaCreepTimer) {
 						clearInterval(metaCreepTimer);
@@ -685,15 +757,20 @@ export function mountPersonalPlayer(
 							bufOverlay.completeAndHide();
 						}
 
-						if (pct >= 99.9 && p2pSaveLink && p2pSaveLink.hidden) {
-							currentFile.getBlobURL((err: Error | null, url: string) => {
-								if (!err && url && p2pSaveLink) {
+						if (pct >= 99.9 && p2pSaveLink && p2pSaveLink.hidden && !p2pSaveLink.dataset.pending) {
+							p2pSaveLink.dataset.pending = '1';
+							fileToObjectUrl(currentFile)
+								.then((url) => {
+									activeObjectUrls.push(url);
 									p2pSaveLink.href = url;
 									p2pSaveLink.download = currentFile.name;
 									p2pSaveLink.textContent = `⬇ ${L.downloadReady}`;
 									p2pSaveLink.hidden = false;
-								}
-							});
+								})
+								.catch(() => {})
+								.finally(() => {
+									delete p2pSaveLink.dataset.pending;
+								});
 						}
 					}, 400);
 				}
