@@ -1474,3 +1474,61 @@ body {
 		font-size: 0.58rem;
 	}
 }
+
+/* ---------- Multi-Engine Switcher & Webtor Host ---------- */
+.tr-webtor-host {
+	width: 100%;
+	height: 100%;
+	background: #05070e;
+}
+
+.tr-webtor-host iframe {
+	width: 100%;
+	height: 100%;
+	border: 0;
+	display: block;
+}
+
+.tr-engine-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.tr-engine-pill {
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	background: rgba(255, 255, 255, 0.08);
+	color: rgba(255, 255, 255, 0.84);
+	font-size: 0.7rem;
+	font-weight: 650;
+	padding: 6px 10px;
+	border-radius: 999px;
+	cursor: pointer;
+	transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+	white-space: nowrap;
+}
+
+.tr-engine-pill:hover {
+	background: rgba(255, 255, 255, 0.15);
+	color: #ffffff;
+}
+
+.tr-engine-pill.is-active {
+	background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(110, 231, 183, 0.26));
+	border-color: rgba(110, 231, 183, 0.65);
+	color: #ffffff;
+	box-shadow: 0 4px 14px rgba(56, 189, 248, 0.2);
+}
+
+.tr-ts-cfg {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.tr-ts-cfg .tr-input {
+	min-width: 0;
+	flex: 1 1 auto;
+	padding: 6px 10px;
+	font-size: 0.73rem;
+}

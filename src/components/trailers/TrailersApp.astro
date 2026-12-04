@@ -309,6 +309,7 @@ const T = {
 					</div>
 					<div class="tr-player-frame">
 						<video id="tr-custom-video" controls playsinline></video>
+						<div id="tr-webtor-host" class="tr-webtor-host" hidden></div>
 					</div>
 					<div class="tr-p2p-bar-wrap">
 						<div id="tr-p2p-bar" class="tr-p2p-bar"></div>
@@ -326,13 +327,21 @@ const T = {
 						<button type="button" class="tr-subtab" data-tr-ptab="jellyfin">🟣 Jellyfin</button>
 					</div>
 
-					<!-- Panel 1: WebTorrent P2P -->
+					<!-- Panel 1: Multi-Engine Torrent Studio -->
 					<div data-tr-ppane="torrent" class="tr-studio-pane">
 						<h3 class="tr-box-title">{T.p2pTitle}</h3>
+						<div class="tr-engine-bar" role="radiogroup" aria-label="Torrent engine">
+							<button type="button" class="tr-engine-pill is-active" data-tr-engine="turbo">🚀 Turbo P2P (10x)</button>
+							<button type="button" class="tr-engine-pill" data-tr-engine="webtor">🌐 Webtor (UDP/DHT)</button>
+							<button type="button" class="tr-engine-pill" data-tr-engine="torrserver">⚡ TorrServer (1 Gbps)</button>
+						</div>
+						<div id="tr-ts-cfg" class="tr-ts-cfg" hidden>
+							<input id="tr-ts-url" type="url" class="tr-input" value="http://127.0.0.1:8090" placeholder="http://127.0.0.1:8090" aria-label="TorrServer URL" />
+							<a class="tr-btn-glass" style="height:32px;padding:0 10px;font-size:0.7rem;white-space:nowrap;" href="https://github.com/YouROK/TorrServer/releases/latest" target="_blank" rel="noopener noreferrer">↗ TorrServer</a>
+						</div>
 						<input id="tr-magnet-input" type="text" class="tr-input" placeholder={T.magnetPh} />
 						<div style="display:flex;flex-wrap:wrap;gap:8px;">
 							<button type="button" id="tr-magnet-play" class="tr-btn-watch" style="height:34px;padding:0 14px;font-size:0.76rem;">▶ {T.startStream}</button>
-							<button type="button" id="tr-torrserver-btn" class="tr-btn-glass" style="height:34px;padding:0 12px;font-size:0.74rem;">{T.torrServerBtn}</button>
 							<label class="tr-btn-glass" style="height:34px;padding:0 12px;font-size:0.74rem;cursor:pointer;">
 								<span>{T.torrentFileBtn}</span>
 								<input id="tr-torrent-file" type="file" accept=".torrent" hidden />
@@ -343,8 +352,8 @@ const T = {
 							Open-Source WebRTC / WebSeed Demos (1 click test):
 						</div>
 						<div id="tr-demo-torrents" class="tr-demo-grid"></div>
-						<div class="tr-p2p-note" style="opacity:0.72;">
-							Tip: browser WebTorrent connects to WebRTC peers &amp; web-seeds; for regular desktop UDP torrents you can run local TorrServer and paste its HTTP URL into «File / HLS».
+						<div class="tr-p2p-note" style="opacity:0.74;">
+							🚀 Turbo P2P — 10-поточная загрузка WebSeed + WebRTC · 🌐 Webtor — любые UDP/DHT magnet в браузере · ⚡ TorrServer — до 1 Gbps через локальный Go-движок.
 						</div>
 					</div>
 

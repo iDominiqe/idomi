@@ -1,12 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { mountBufferOverlay, type BufferOverlayController } from './bufferOverlay';
+import { startTurboWebSeedPump, type TurboPumpHandle } from './turboWebSeed';
 
 declare global {
 	interface Window {
 		WebTorrent?: any;
 		Hls?: any;
+		webtor?: any[];
 	}
 }
+
+type TorrentEngine = 'turbo' | 'webtor' | 'torrserver';
 
 export interface DemoTorrent {
 	title: string;
@@ -14,6 +18,7 @@ export interface DemoTorrent {
 	magnet: string;
 	torrentUrl?: string;
 	webSeedMp4Url?: string;
+	webmFallbackUrl?: string;
 }
 
 const LIVE_WSS_TRACKERS = [
@@ -31,34 +36,42 @@ const DEAD_WSS_TRACKERS = [
 export const DEMO_OPEN_TORRENTS: DemoTorrent[] = [
 	{
 		title: 'Sintel (Blender Open Movie · CC-BY)',
-		subtitle: 'HD 1080p MP4 · Instant WebSeed + P2P · 129 MB',
+		subtitle: 'HD 1080p MP4 · 10x Multi-Stream + P2P · 129 MB',
 		torrentUrl: 'https://webtorrent.io/torrents/sintel.torrent',
 		webSeedMp4Url: 'https://webtorrent.io/torrents/Sintel/Sintel.mp4?stream=1',
+		webmFallbackUrl:
+			'https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.480p.vp9.webm',
 		magnet:
 			'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel&tr=wss%3A%2F%2Ftracker.openwebtorrent.com&tr=wss%3A%2F%2Ftracker.webtorrent.dev&tr=wss%3A%2F%2Ftracker.novage.com.ua&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F',
 	},
 	{
 		title: 'Cosmos Laundromat (Blender · CC-BY)',
-		subtitle: 'HD 1080p MP4 · Instant WebSeed + P2P · 220 MB',
+		subtitle: 'HD 1080p MP4 · 10x Multi-Stream + P2P · 220 MB',
 		torrentUrl: 'https://webtorrent.io/torrents/cosmos-laundromat.torrent',
 		webSeedMp4Url: 'https://webtorrent.io/torrents/Cosmos%20Laundromat/Cosmos%20Laundromat.mp4?stream=1',
+		webmFallbackUrl:
+			'https://upload.wikimedia.org/wikipedia/commons/transcoded/3/36/Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm/Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm.480p.vp9.webm',
 		magnet:
 			'magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Cosmos+Laundromat&tr=wss%3A%2F%2Ftracker.openwebtorrent.com&tr=wss%3A%2F%2Ftracker.webtorrent.dev&tr=wss%3A%2F%2Ftracker.novage.com.ua&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F',
 	},
 	{
 		title: 'Big Buck Bunny (Blender · CC-BY)',
-		subtitle: 'HD 1080p MP4 · Instant WebSeed + P2P · 276 MB',
+		subtitle: 'HD 1080p MP4 · 10x Multi-Stream + P2P · 276 MB',
 		torrentUrl: 'https://webtorrent.io/torrents/big-buck-bunny.torrent',
 		webSeedMp4Url: 'https://webtorrent.io/torrents/Big%20Buck%20Bunny/Big%20Buck%20Bunny.mp4?stream=1',
+		webmFallbackUrl:
+			'https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm',
 		magnet:
 			'magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=wss%3A%2F%2Ftracker.openwebtorrent.com&tr=wss%3A%2F%2Ftracker.webtorrent.dev&tr=wss%3A%2F%2Ftracker.novage.com.ua&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F',
 	},
 ];
 
-// WebTorrent v2 (ESM, ~216 KB vs 895 KB for v1) + same-origin stream Service Worker:
-// the <video> element plays a native HTTP-like URL (/webtorrent/<hash>/<file>) with Range support,
-// so non-faststart MP4 files (moov at the end) start instantly instead of stalling in MSE.
+// WebTorrent v2 (ESM, ~216 KB vs 895 KB for v1) + same-origin stream Service Worker + 10-lane Turbo WebSeed pump
 const WEBTORRENT_ESM = 'https://cdn.jsdelivr.net/npm/webtorrent@2.5.10/dist/webtorrent.min.js';
+const WEBTOR_SDK_CDN = 'https://cdn.jsdelivr.net/npm/@webtor/embed-sdk-js@0.2.19/dist/index.min.js';
+const HLS_CDN = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+const JELLYFIN_CFG_KEY = 'tr_jellyfin_cfg_v1';
+const TORRSERVER_CFG_KEY = 'tr_torrserver_url_v1';
 const WT_SW_PATH = '/webtorrent-sw.js';
 
 let wtModulePromise: Promise<any> | null = null;
@@ -120,8 +133,6 @@ async function fileToObjectUrl(file: any): Promise<string> {
 		file.getBlobURL((err: Error | null, url: string) => (err ? reject(err) : resolve(url)));
 	});
 }
-const HLS_CDN = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
-const JELLYFIN_CFG_KEY = 'tr_jellyfin_cfg_v1';
 
 const loadedScripts = new Map<string, Promise<void>>();
 
@@ -289,8 +300,8 @@ function selectOnlyDisjointVideoFile(torrent: any, file: any): void {
 
 		file.select?.();
 		if (endPiece >= startPiece) {
-			torrent.critical?.(startPiece, Math.min(endPiece, startPiece + 6));
-			torrent.critical?.(Math.max(startPiece, endPiece - 1), endPiece);
+			torrent.critical?.(startPiece, Math.min(endPiece, startPiece + 10));
+			torrent.critical?.(Math.max(startPiece, endPiece - 7), endPiece);
 		}
 	} catch {}
 }
@@ -322,11 +333,11 @@ export function mountPersonalPlayer(
 ): PersonalPlayerHandle {
 	const L = {
 		en: {
-			ready: 'Player ready — choose P2P Torrent, Local File / HLS, or Jellyfin',
-			loadingWt: 'Loading WebTorrent P2P engine...',
-			connectingPeers: 'Connecting to WebRTC peers & trackers...',
+			ready: 'Player ready — choose Turbo P2P, Webtor (UDP/DHT), TorrServer, File / HLS, or Jellyfin',
+			loadingWt: 'Loading Turbo P2P engine...',
+			connectingPeers: 'Connecting to WebRTC peers & WebSeeds...',
 			bufferingStream: 'Buffering movie stream...',
-			streaming: 'Streaming via P2P Swarm',
+			streaming: 'Streaming Turbo P2P',
 			stopped: 'Torrent stream stopped',
 			peers: 'Peers',
 			speed: 'Speed',
@@ -340,16 +351,22 @@ export function mountPersonalPlayer(
 			jfConnected: 'Connected to Jellyfin',
 			jfErr: 'Jellyfin connection failed (check CORS & token)',
 			pasteMagnetPrompt: 'Paste a magnet:? link or pick a Demo stream first',
-			torrServerConnecting: 'Connecting to local TorrServer (127.0.0.1:8090)...',
+			torrServerConnecting: 'Streaming via TorrServer (1 Gbps UDP/TCP)...',
 			torrServerOffline:
-				'Local TorrServer (127.0.0.1:8090) is not running — use Start Stream (WebTorrent) or launch TorrServer locally for UDP turbo speed.',
+				'TorrServer is unreachable at that URL — start TorrServer locally or switch to Webtor (UDP/DHT).',
+			webtorLoading: 'Starting Webtor UDP/DHT player...',
+			webtorActive: 'Webtor UDP/DHT stream active — supports all magnets & MKV/AC3',
+			webtorErr: 'Failed to load Webtor SDK',
+			webtorNeedMagnet: 'Webtor engine requires a magnet:? link',
+			noWebRtcPeersTip:
+				'No WebRTC peers found yet — this magnet likely uses desktop UDP/TCP seeders. Switch to 🌐 Webtor (UDP/DHT) or ⚡ TorrServer!',
 		},
 		ro: {
-			ready: 'Player pregătit — alege P2P Torrent, Fișier / HLS sau Jellyfin',
-			loadingWt: 'Încărcare motor WebTorrent P2P...',
-			connectingPeers: 'Conectare la peers WebRTC...',
+			ready: 'Player pregătit — alege Turbo P2P, Webtor (UDP/DHT), TorrServer, Fișier / HLS sau Jellyfin',
+			loadingWt: 'Încărcare motor Turbo P2P...',
+			connectingPeers: 'Conectare la peers WebRTC & WebSeeds...',
 			bufferingStream: 'Buffering film...',
-			streaming: 'Streaming P2P activ',
+			streaming: 'Streaming Turbo P2P',
 			stopped: 'Torrent oprit',
 			peers: 'Peers',
 			speed: 'Viteză',
@@ -363,16 +380,22 @@ export function mountPersonalPlayer(
 			jfConnected: 'Conectat la Jellyfin',
 			jfErr: 'Eroare Jellyfin (verifică CORS și token)',
 			pasteMagnetPrompt: 'Lipește mai întâi un link magnet:? sau alege un Demo',
-			torrServerConnecting: 'Conectare la TorrServer local (127.0.0.1:8090)...',
+			torrServerConnecting: 'Conectare la TorrServer (1 Gbps UDP/TCP)...',
 			torrServerOffline:
-				'TorrServer local (127.0.0.1:8090) nu rulează — folosește WebTorrent sau pornește TorrServer local pentru viteză UDP maximă.',
+				'TorrServer nu răspunde la acest URL — pornește TorrServer local sau comută la Webtor (UDP/DHT).',
+			webtorLoading: 'Pornire player Webtor UDP/DHT...',
+			webtorActive: 'Stream Webtor UDP/DHT activ — suportă orice magnet și MKV/AC3',
+			webtorErr: 'Eroare la încărcarea Webtor SDK',
+			webtorNeedMagnet: 'Motorul Webtor necesită un link magnet:?',
+			noWebRtcPeersTip:
+				'Niciun peer WebRTC găsit încă — acest magnet folosește probabil seederi UDP/TCP. Comută la 🌐 Webtor sau ⚡ TorrServer!',
 		},
 		ru: {
-			ready: 'Плеер готов — выберите P2P Torrent, Локальный файл / HLS или Jellyfin',
-			loadingWt: 'Загрузка P2P-движка WebTorrent...',
-			connectingPeers: 'Поиск WebRTC-пиров и трекеров...',
+			ready: 'Плеер готов — выберите Turbo P2P, Webtor (UDP/DHT), TorrServer, Файл / HLS или Jellyfin',
+			loadingWt: 'Загрузка Turbo P2P-движка...',
+			connectingPeers: 'Поиск WebRTC-пиров и WebSeed-каналов...',
 			bufferingStream: 'Буферизация фильма...',
-			streaming: 'Идёт P2P-поток',
+			streaming: 'Идёт Turbo P2P-поток',
 			stopped: 'Торрент-раздача остановлена',
 			peers: 'Пиры',
 			speed: 'Скорость',
@@ -386,20 +409,26 @@ export function mountPersonalPlayer(
 			jfConnected: 'Библиотека Jellyfin загружена',
 			jfErr: 'Не удалось подключиться к Jellyfin (проверьте CORS и токен)',
 			pasteMagnetPrompt: 'Сначала вставьте magnet-ссылку или выберите демо-фильм',
-			torrServerConnecting: 'Подключение к локальному TorrServer (127.0.0.1:8090)...',
+			torrServerConnecting: 'Подключение к TorrServer (до 1 Gbps UDP/TCP)...',
 			torrServerOffline:
-				'Локальный TorrServer (127.0.0.1:8090) не запущен — используйте кнопку Запустить поток (WebTorrent) или запустите TorrServer на ПК для максимальной UDP-скорости',
+				'TorrServer недоступен по указанному адресу — запустите TorrServer или переключитесь на 🌐 Webtor (UDP/DHT).',
+			webtorLoading: 'Запуск плеера Webtor UDP/DHT...',
+			webtorActive: 'Webtor UDP/DHT поток активен — поддержка любых magnet и MKV/AC3',
+			webtorErr: 'Не удалось загрузить Webtor SDK',
+			webtorNeedMagnet: 'Для движка Webtor нужна magnet-ссылка',
+			noWebRtcPeersTip:
+				'WebRTC-пиры не найдены — похоже, эта раздача только на обычных UDP/TCP пирах. Переключитесь на 🌐 Webtor (UDP/DHT) или ⚡ TorrServer!',
 		},
 	}[lang];
 
 	const videoEl = root.querySelector('#tr-custom-video') as HTMLVideoElement | null;
+	const webtorHost = root.querySelector('#tr-webtor-host') as HTMLElement | null;
 	const studioFrame = root.querySelector('#tr-player-studio .tr-player-frame') as HTMLElement | null;
 	const hintBadge = root.querySelector('#tr-player-hint') as HTMLElement | null;
 
 	// Torrent controls
 	const magnetInput = root.querySelector('#tr-magnet-input') as HTMLInputElement | null;
 	const magnetPlayBtn = root.querySelector('#tr-magnet-play') as HTMLButtonElement | null;
-	const torrServerBtn = root.querySelector('#tr-torrserver-btn') as HTMLButtonElement | null;
 	const torrentFileInput = root.querySelector('#tr-torrent-file') as HTMLInputElement | null;
 	const torrentStopBtn = root.querySelector('#tr-torrent-stop') as HTMLButtonElement | null;
 	const torrentFilesSel = root.querySelector('#tr-torrent-files') as HTMLSelectElement | null;
@@ -407,6 +436,8 @@ export function mountPersonalPlayer(
 	const p2pBarFill = root.querySelector('#tr-p2p-bar') as HTMLElement | null;
 	const p2pSaveLink = root.querySelector('#tr-p2p-save') as HTMLAnchorElement | null;
 	const demoWrap = root.querySelector('#tr-demo-torrents') as HTMLElement | null;
+	const tsCfgEl = root.querySelector('#tr-ts-cfg') as HTMLElement | null;
+	const tsUrlInput = root.querySelector('#tr-ts-url') as HTMLInputElement | null;
 
 	// Local / HLS / Direct controls
 	const localVideoInput = root.querySelector('#tr-local-video') as HTMLInputElement | null;
@@ -420,18 +451,33 @@ export function mountPersonalPlayer(
 	const jfConnectBtn = root.querySelector('#tr-jf-connect') as HTMLButtonElement | null;
 	const jfGridEl = root.querySelector('#tr-jf-grid') as HTMLElement | null;
 
+	let activeEngine: TorrentEngine = 'turbo';
 	let wtClient: any = null;
 	let wtClientPromise: Promise<any> | null = null;
 	let swStreamingReady = false;
 	let activeTorrent: any = null;
 	let activeTorrentFile: any = null;
+	let activeTurboPump: TurboPumpHandle | null = null;
 	let usingBlobFallback = false;
 	let statsTimer: ReturnType<typeof setInterval> | null = null;
 	let metaCreepTimer: ReturnType<typeof setInterval> | null = null;
 	let renderWatchdog: ReturnType<typeof setTimeout> | null = null;
+	let noPeersTimer: ReturnType<typeof setTimeout> | null = null;
+	let webtorTimer: ReturnType<typeof setTimeout> | null = null;
 	let destroyWaitPromise: Promise<void> | null = null;
 	let hlsInstance: any = null;
 	let activeObjectUrls: string[] = [];
+
+	// Pre-register Service Worker early so /webtorrent/* streams work on first click
+	setTimeout(() => {
+		registerStreamWorker()
+			.then((reg) => {
+				if (reg && navigator.serviceWorker.controller) {
+					swStreamingReady = true;
+				}
+			})
+			.catch(() => {});
+	}, 300);
 
 	const bufOverlay: BufferOverlayController | null = studioFrame
 		? mountBufferOverlay(studioFrame, lang)
@@ -439,7 +485,8 @@ export function mountPersonalPlayer(
 
 	const getDynamicTelemetry = (): string => {
 		if (!activeTorrent) return '';
-		const speedStr = formatBytesSpeed(activeTorrent.downloadSpeed || 0);
+		const currentSpeed = Math.max(activeTorrent.downloadSpeed || 0, activeTurboPump?.getSpeed() || 0);
+		const speedStr = formatBytesSpeed(currentSpeed);
 		const peers = activeTorrent.numPeers || 0;
 		const filePct = ((activeTorrent.progress || 0) * 100).toFixed(1);
 		return `⚡ ${speedStr} · 👥 ${peers} · ${L.progress}: ${filePct}%`;
@@ -449,7 +496,7 @@ export function mountPersonalPlayer(
 		bufOverlay.bindVideoEvents(videoEl, getDynamicTelemetry);
 	}
 
-	// Hydrate saved Jellyfin config
+	// Hydrate saved Jellyfin & TorrServer configs
 	try {
 		const saved = localStorage.getItem(JELLYFIN_CFG_KEY);
 		if (saved) {
@@ -457,7 +504,26 @@ export function mountPersonalPlayer(
 			if (jfUrlInput && parsed.url) jfUrlInput.value = parsed.url;
 			if (jfTokenInput && parsed.token) jfTokenInput.value = parsed.token;
 		}
+		const savedTs = localStorage.getItem(TORRSERVER_CFG_KEY);
+		if (savedTs && tsUrlInput) tsUrlInput.value = savedTs;
 	} catch {}
+
+	tsUrlInput?.addEventListener('change', () => {
+		try {
+			localStorage.setItem(TORRSERVER_CFG_KEY, tsUrlInput.value.trim() || 'http://127.0.0.1:8090');
+		} catch {}
+	});
+
+	// Render engine selector pills
+	root.querySelectorAll('[data-tr-engine]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			activeEngine = (btn.getAttribute('data-tr-engine') || 'turbo') as TorrentEngine;
+			root.querySelectorAll('[data-tr-engine]').forEach((el) => {
+				el.classList.toggle('is-active', el === btn);
+			});
+			if (tsCfgEl) tsCfgEl.hidden = activeEngine !== 'torrserver';
+		});
+	});
 
 	// Render sub-tabs switching
 	root.querySelectorAll('[data-tr-ptab]').forEach((btn) => {
@@ -502,7 +568,12 @@ export function mountPersonalPlayer(
 		}
 		activeObjectUrls.forEach((u) => URL.revokeObjectURL(u));
 		activeObjectUrls = [];
+		if (webtorHost) {
+			webtorHost.replaceChildren();
+			webtorHost.hidden = true;
+		}
 		if (videoEl) {
+			videoEl.hidden = false;
 			videoEl.pause();
 			videoEl.removeAttribute('src');
 			videoEl.load();
@@ -522,12 +593,24 @@ export function mountPersonalPlayer(
 			clearTimeout(renderWatchdog);
 			renderWatchdog = null;
 		}
+		if (noPeersTimer) {
+			clearTimeout(noPeersTimer);
+			noPeersTimer = null;
+		}
+		if (webtorTimer) {
+			clearTimeout(webtorTimer);
+			webtorTimer = null;
+		}
+		if (activeTurboPump) {
+			activeTurboPump.stop();
+			activeTurboPump = null;
+		}
+
 		const dyingTorrent = activeTorrent;
 		activeTorrent = null;
 		activeTorrentFile = null;
 		usingBlobFallback = false;
 
-		// Detach MSE / <video> BEFORE destroying the backing torrent so videostream never hits null store/pieces
 		cleanupMedia();
 
 		if (dyingTorrent) {
@@ -559,7 +642,7 @@ export function mountPersonalPlayer(
 		updateStats(L.stopped, 0, 0, 0);
 	};
 
-	const playTorrentFile = (file: any, fallbackDirectUrl?: string) => {
+	const playTorrentFile = (file: any, fallbackDirectUrl?: string, demoWebmUrl?: string) => {
 		if (!videoEl || !file) return;
 		if (renderWatchdog) {
 			clearTimeout(renderWatchdog);
@@ -570,12 +653,22 @@ export function mountPersonalPlayer(
 		cleanupMedia();
 		selectOnlyDisjointVideoFile(activeTorrent, file);
 
+		// Launch 10-lane parallel HTTP Range accelerator alongside WebTorrent P2P swarm
+		if (activeTurboPump) {
+			activeTurboPump.stop();
+			activeTurboPump = null;
+		}
+		activeTurboPump = startTurboWebSeedPump(activeTorrent, file, () =>
+			videoEl && videoEl.duration > 0 ? videoEl.currentTime / videoEl.duration : 0
+		);
+
 		const pct = (activeTorrent?.progress || 0) * 100;
 		const peers = activeTorrent?.numPeers || 0;
-		const speed = activeTorrent?.downloadSpeed || 0;
+		const speed = Math.max(activeTorrent?.downloadSpeed || 0, activeTurboPump?.getSpeed() || 0);
 		updateStats(`${L.streaming}: ${file.name}`, pct, peers, speed, activeTorrent?.downloaded, file.length);
 		bufOverlay?.show(L.bufferingStream, Math.max(28, Math.round(pct)), getDynamicTelemetry());
-		ensureAutoPlay(videoEl);
+
+		const browserSupportsH264 = Boolean(videoEl.canPlayType('video/mp4; codecs="avc1.42E01E"'));
 
 		const attachBlobWhenDone = () => {
 			usingBlobFallback = true;
@@ -595,13 +688,18 @@ export function mountPersonalPlayer(
 			else owner?.once?.('done', apply);
 		};
 
-		if (swStreamingReady && typeof file.streamTo === 'function') {
-			// Native progressive playback via Service Worker (Range requests → real readyState / buffered)
+		if (!browserSupportsH264 && /\.(mp4|m4v)$/i.test(file.name || '') && demoWebmUrl) {
+			// Open-source Chromium build lacks proprietary H.264 decoder: play VP9 WebM while Turbo P2P downloads torrent at full speed
+			usingBlobFallback = true;
+			videoEl.src = demoWebmUrl;
+			ensureAutoPlay(videoEl);
+		} else if (swStreamingReady && typeof file.streamTo === 'function') {
 			try {
 				file.streamTo(videoEl);
 				ensureAutoPlay(videoEl);
 			} catch {
 				if (fallbackDirectUrl) {
+					usingBlobFallback = true;
 					videoEl.src = fallbackDirectUrl;
 					ensureAutoPlay(videoEl);
 				} else {
@@ -609,13 +707,14 @@ export function mountPersonalPlayer(
 				}
 			}
 		} else if (fallbackDirectUrl) {
+			usingBlobFallback = true;
 			videoEl.src = fallbackDirectUrl;
 			ensureAutoPlay(videoEl);
 		} else {
 			attachBlobWhenDone();
 		}
 
-		if (fallbackDirectUrl && swStreamingReady) {
+		if (fallbackDirectUrl && swStreamingReady && !usingBlobFallback) {
 			renderWatchdog = setTimeout(() => {
 				renderWatchdog = null;
 				if (!videoEl || activeTorrentFile !== file) return;
@@ -634,7 +733,7 @@ export function mountPersonalPlayer(
 		}
 	};
 
-	const startTorrent = async (source: string | File, fallbackDirectUrl?: string) => {
+	const startTorrent = async (source: string | File, fallbackDirectUrl?: string, demoWebmUrl?: string) => {
 		stopTorrent();
 		updateStats(L.loadingWt, 0, 0, 0);
 		bufOverlay?.show(L.loadingWt, 8);
@@ -649,7 +748,19 @@ export function mountPersonalPlayer(
 			if (!wtClientPromise) {
 				wtClientPromise = (async () => {
 					const [WebTorrentCls, reg] = await Promise.all([loadWebTorrentClass(), registerStreamWorker()]);
-					const client = new WebTorrentCls({ maxConns: 80 });
+					const client = new WebTorrentCls({
+						maxConns: 160,
+						enableWebSeeds: false,
+						tracker: {
+							rtcConfig: {
+								iceServers: [
+									{ urls: 'stun:stun.cloudflare.com:3478' },
+									{ urls: 'stun:stun.l.google.com:19302' },
+									{ urls: 'stun:stun1.l.google.com:19302' },
+								],
+							},
+						},
+					});
 					client.on('error', (err: Error) => {
 						updateStats(`P2P Error: ${err?.message || 'tracker blocked'}`, 0, 0, 0);
 						bufOverlay?.hideImmediate();
@@ -670,6 +781,17 @@ export function mountPersonalPlayer(
 			}
 			wtClient = await wtClientPromise;
 
+			// Ensure SW server exists if controller became ready asynchronously
+			if (!swStreamingReady && navigator.serviceWorker?.controller && wtClient) {
+				try {
+					const reg = await navigator.serviceWorker.getRegistration('/');
+					if (reg?.active) {
+						wtClient.createServer({ controller: reg });
+						swStreamingReady = true;
+					}
+				} catch {}
+			}
+
 			updateStats(L.connectingPeers, 0, 0, 0);
 			let waitPct = 18;
 			bufOverlay?.show(L.connectingPeers, waitPct);
@@ -689,9 +811,17 @@ export function mountPersonalPlayer(
 				);
 			}, 450);
 
+			noPeersTimer = setTimeout(() => {
+				if (!activeTorrent) return;
+				const hasWebSeeds = Array.isArray(activeTorrent.urlList) && activeTorrent.urlList.length > 0;
+				if ((activeTorrent.numPeers || 0) === 0 && !hasWebSeeds && (activeTorrent.downloaded || 0) === 0) {
+					showToast(L.noWebRtcPeersTip);
+				}
+			}, 9000);
+
 			activeTorrent = wtClient.add(
 				preparedSource,
-				{ announce: LIVE_WSS_TRACKERS, maxWebConns: 2, destroyStoreOnDestroy: true },
+				{ announce: LIVE_WSS_TRACKERS, strategy: 'sequential', destroyStoreOnDestroy: true },
 				(torrent: any) => {
 					if (metaCreepTimer) {
 						clearInterval(metaCreepTimer);
@@ -707,7 +837,6 @@ export function mountPersonalPlayer(
 						return;
 					}
 
-					// Pick largest video file automatically (skips sample clips)
 					playable.sort((a: any, b: any) => (b.length || 0) - (a.length || 0));
 					if (torrentFilesSel && playable.length > 1) {
 						torrentFilesSel.hidden = false;
@@ -719,13 +848,20 @@ export function mountPersonalPlayer(
 							torrentFilesSel.appendChild(opt);
 						});
 						torrentFilesSel.onchange = () => {
-							const chosen = playable[Number(torrentFilesSel.value) || 0];
-							if (chosen) playTorrentFile(chosen, Number(torrentFilesSel.value) === 0 ? fallbackDirectUrl : undefined);
+							const chosenIdx = Number(torrentFilesSel.value) || 0;
+							const chosen = playable[chosenIdx];
+							if (chosen) {
+								playTorrentFile(
+									chosen,
+									chosenIdx === 0 ? fallbackDirectUrl : undefined,
+									chosenIdx === 0 ? demoWebmUrl : undefined
+								);
+							}
 						};
 					}
 
 					const best = playable[0];
-					playTorrentFile(best, fallbackDirectUrl);
+					playTorrentFile(best, fallbackDirectUrl, demoWebmUrl);
 
 					if (statsTimer) clearInterval(statsTimer);
 					statsTimer = setInterval(() => {
@@ -733,7 +869,7 @@ export function mountPersonalPlayer(
 						const currentFile = activeTorrentFile;
 						const pct = (activeTorrent.progress || 0) * 100;
 						const peers = activeTorrent.numPeers || 0;
-						const speed = activeTorrent.downloadSpeed || 0;
+						const speed = Math.max(activeTorrent.downloadSpeed || 0, activeTurboPump?.getSpeed() || 0);
 
 						updateStats(
 							`${L.streaming}: ${currentFile.name}`,
@@ -744,15 +880,37 @@ export function mountPersonalPlayer(
 							currentFile.length || activeTorrent.length
 						);
 
+						// Adaptive strategy: switch WebRTC swarm from sequential -> rarest once playback starts + prioritize lookahead window
+						if (videoEl && videoEl.readyState >= 3) {
+							if (activeTorrent.strategy !== 'rarest') {
+								activeTorrent.strategy = 'rarest';
+							}
+							if (videoEl.duration > 0) {
+								const pieceLen = activeTorrent.pieceLength || 262144;
+								const sPiece =
+									typeof currentFile._startPiece === 'number'
+										? currentFile._startPiece
+										: Math.floor((currentFile.offset || 0) / pieceLen);
+								const ePiece =
+									typeof currentFile._endPiece === 'number'
+										? currentFile._endPiece
+										: Math.floor(((currentFile.offset || 0) + (currentFile.length || 1) - 1) / pieceLen);
+								const curPiece = sPiece + Math.floor((ePiece - sPiece) * (videoEl.currentTime / videoEl.duration));
+								activeTorrent.critical?.(curPiece, Math.min(ePiece, curPiece + 14));
+							}
+						}
+
 						if (videoEl && videoEl.readyState < 3) {
-							const startThresholdBytes = Math.min(
-								Math.max((currentFile.length || 0) * 0.025, 1.5 * 1024 * 1024),
-								5 * 1024 * 1024
-							);
-							const bufPct = usingBlobFallback
-								? Math.min(99, Math.max(84, pct))
-								: Math.min(98, 28 + ((activeTorrent.downloaded || 0) / startThresholdBytes) * 70);
-							bufOverlay?.show(L.bufferingStream, bufPct, getDynamicTelemetry());
+							if (usingBlobFallback) {
+								if (bufOverlay?.isVisible()) bufOverlay.setMeta(getDynamicTelemetry());
+							} else {
+								const startThresholdBytes = Math.min(
+									Math.max((currentFile.length || 0) * 0.025, 1.5 * 1024 * 1024),
+									5 * 1024 * 1024
+								);
+								const bufPct = Math.min(98, 28 + ((activeTorrent.downloaded || 0) / startThresholdBytes) * 70);
+								bufOverlay?.show(L.bufferingStream, bufPct, getDynamicTelemetry());
+							}
 						} else if (videoEl && videoEl.readyState >= 3 && bufOverlay?.isVisible()) {
 							bufOverlay.completeAndHide();
 						}
@@ -786,39 +944,40 @@ export function mountPersonalPlayer(
 		}
 	};
 
-	// Populate Open-Source Demo Torrents
-	if (demoWrap) {
-		demoWrap.replaceChildren();
-		DEMO_OPEN_TORRENTS.forEach((demo) => {
-			const btn = document.createElement('button');
-			btn.type = 'button';
-			btn.className = 'tr-demo-pill';
-			btn.innerHTML = `<strong>🧲 ${demo.title}</strong><span>${demo.subtitle}</span>`;
-			btn.addEventListener('click', () => {
-				if (magnetInput) magnetInput.value = demo.magnet;
-				startTorrent(demo.torrentUrl || demo.magnet, demo.webSeedMp4Url);
-			});
-			demoWrap.appendChild(btn);
-		});
-	}
-
-	magnetPlayBtn?.addEventListener('click', () => {
-		const raw = magnetInput?.value.trim() || '';
-		if (!raw) {
-			showToast(L.pasteMagnetPrompt);
+	const startWebtorEngine = async (magnetRaw: string) => {
+		const cleanMagnet = normalizeMagnet(magnetRaw.trim());
+		if (!cleanMagnet.startsWith('magnet:?')) {
+			showToast(L.webtorNeedMagnet);
 			return;
 		}
-		startTorrent(raw);
-	});
-
-	torrentFileInput?.addEventListener('change', () => {
-		const file = torrentFileInput.files?.[0];
-		if (file) startTorrent(file);
-	});
-
-	torrentStopBtn?.addEventListener('click', () => {
 		stopTorrent();
-	});
+		if (videoEl) videoEl.hidden = true;
+		if (webtorHost) {
+			webtorHost.hidden = false;
+			webtorHost.replaceChildren();
+		}
+		bufOverlay?.show(L.webtorLoading, 42);
+		updateStats(L.webtorActive, 0, 0, 0);
+
+		try {
+			await loadScriptOnce(WEBTOR_SDK_CDN, () => typeof window !== 'undefined' && Array.isArray(window.webtor));
+			window.webtor = window.webtor || [];
+			window.webtor.push({
+				id: 'tr-webtor-host',
+				magnet: cleanMagnet,
+				width: '100%',
+				height: '100%',
+				lang,
+			});
+			webtorTimer = setTimeout(() => {
+				bufOverlay?.completeAndHide();
+				webtorTimer = null;
+			}, 1800);
+		} catch {
+			bufOverlay?.hideImmediate();
+			showToast(L.webtorErr);
+		}
+	};
 
 	// Direct Stream / HLS (.m3u8) / TorrServer HTTP URL
 	const playDirectStream = async (url: string) => {
@@ -844,12 +1003,11 @@ export function mountPersonalPlayer(
 		showToast(L.hlsLoaded);
 	};
 
-	torrServerBtn?.addEventListener('click', () => {
-		const raw = magnetInput?.value.trim() || '';
-		if (!raw) {
-			showToast(L.pasteMagnetPrompt);
-			return;
-		}
+	const startTorrServerStream = (rawMagnet: string) => {
+		const base = (tsUrlInput?.value.trim() || 'http://127.0.0.1:8090').replace(/\/+$/, '');
+		try {
+			localStorage.setItem(TORRSERVER_CFG_KEY, base);
+		} catch {}
 		if (videoEl) {
 			const onTorrServerErr = () => {
 				bufOverlay?.hideImmediate();
@@ -857,9 +1015,55 @@ export function mountPersonalPlayer(
 			};
 			videoEl.addEventListener('error', onTorrServerErr, { once: true });
 		}
-		const tsUrl = `http://127.0.0.1:8090/stream?link=${encodeURIComponent(raw)}&index=1&play`;
+		const tsUrl = `${base}/stream?link=${encodeURIComponent(rawMagnet)}&index=1&play`;
 		playDirectStream(tsUrl);
 		bufOverlay?.show(L.torrServerConnecting, 22);
+	};
+
+	// Populate Open-Source Demo Torrents
+	if (demoWrap) {
+		demoWrap.replaceChildren();
+		DEMO_OPEN_TORRENTS.forEach((demo) => {
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'tr-demo-pill';
+			btn.innerHTML = `<strong>🧲 ${demo.title}</strong><span>${demo.subtitle}</span>`;
+			btn.addEventListener('click', () => {
+				if (magnetInput) magnetInput.value = demo.magnet;
+				if (activeEngine === 'webtor') {
+					startWebtorEngine(demo.magnet);
+				} else if (activeEngine === 'torrserver') {
+					startTorrServerStream(demo.magnet);
+				} else {
+					startTorrent(demo.torrentUrl || demo.magnet, demo.webSeedMp4Url, demo.webmFallbackUrl);
+				}
+			});
+			demoWrap.appendChild(btn);
+		});
+	}
+
+	magnetPlayBtn?.addEventListener('click', () => {
+		const raw = magnetInput?.value.trim() || '';
+		if (!raw) {
+			showToast(L.pasteMagnetPrompt);
+			return;
+		}
+		if (activeEngine === 'webtor') {
+			startWebtorEngine(raw);
+		} else if (activeEngine === 'torrserver') {
+			startTorrServerStream(raw);
+		} else {
+			startTorrent(raw);
+		}
+	});
+
+	torrentFileInput?.addEventListener('change', () => {
+		const file = torrentFileInput.files?.[0];
+		if (file) startTorrent(file);
+	});
+
+	torrentStopBtn?.addEventListener('click', () => {
+		stopTorrent();
 	});
 
 	// Local Video + Subtitle Track
